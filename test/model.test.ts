@@ -121,3 +121,21 @@ test('rejects what is not an .elpx project, saying why', async () => {
   await expect(loadProject(new Uint8Array([1, 2, 3]))).rejects.toThrow('Not a ZIP file');
   expect((await loadProject(elpx([]))).pages).toEqual([]);
 });
+
+test('rejects a content.xml whose elements do not close where they should (#5)', async () => {
+  const ode = (body: string): Uint8Array => zip({ 'content.xml': `<?xml version="1.0"?><ode>${body}</ode>` });
+  await expect(
+    loadProject(ode('<odeNavStructures><odeNavStructure><pageName>P</odeNavStructure></odeNavStructures>')),
+  ).rejects.toThrow('content.xml is not well-formed: <pageName> is closed by </odeNavStructure>');
+  await expect(loadProject(zip({ 'content.xml': '<ode><odeNavStructures>' }))).rejects.toThrow(
+    'content.xml is not well-formed: <odeNavStructures> is never closed',
+  );
+  await expect(loadProject(zip({ 'content.xml': '<ode></ode></ode>' }))).rejects.toThrow(
+    'content.xml is not well-formed: </ode> closes nothing',
+  );
+  // Namespace prefixes, self-closing elements, comments and CDATA that looks like markup are all fine.
+  const fine = ode(
+    '<x:odeProperties xmlns:x="u"><odeProperty><key>pp_title</key><value><![CDATA[</b> <i>]]></value></odeProperty><empty/><!-- </nope> --></x:odeProperties>',
+  );
+  expect((await loadProject(fine)).title).toBe('</b> <i>');
+});
