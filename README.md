@@ -136,6 +136,10 @@ module, the web page included (in a DOM, `test/web.test.ts`), and `bun test --co
 a file covers under 90 % of its lines or functions. `bun.lock` stays at `lockfileVersion` 1 for
 Dependabot (`bun run check:lockfile`).
 
+`test/corpus.test.ts` runs the shared [elpx-test-corpus](https://github.com/ateeducacion/elpx-test-corpus):
+every package compared with itself, and pairs of a package and a variant with one known change (a
+flipped answer, a moved page, a recompressed image…), which say what a comparison must and must not report.
+
 `src/zip.ts` lists the archive, `src/model.ts` reads `content.xml`, `src/text.ts` turns iDevice
 content into lines, `src/diff.ts` compares, `src/render.ts` and `src/report.ts` print. The web app
 (`src/web`) and the HTML report share one renderer and one style sheet.
