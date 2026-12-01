@@ -4,6 +4,7 @@ import { strToU8, zipSync } from 'fflate';
 
 import { diffElpx } from '../src/diff.js';
 import { loadProject } from '../src/model.js';
+import { readPackage } from '../src/zip.js';
 import { contentXml, elpx, v1, zip } from './helpers.js';
 
 test('reads metadata, pages, boxes, iDevices and resources', async () => {
@@ -175,4 +176,9 @@ test('opens a package wrapped in one folder or nested in a ZIP, as eXeLearning d
   // Only one level down, and never when the ZIP is itself a project.
   await expect(loadProject(outer({ 'c.elpx': outer({ 'd.elpx': plain }) }))).rejects.toThrow('content.xml is missing');
   expect((await loadProject(zip({ ...files, 'copia.elpx': 'x' }))).pages).toHaveLength(1);
+});
+
+test('loadProject also takes the entries readPackage found, so a package is read once', async () => {
+  const entries = await readPackage(new Blob([v1() as Uint8Array<ArrayBuffer>]));
+  expect(await loadProject(entries)).toEqual(await loadProject(v1()));
 });

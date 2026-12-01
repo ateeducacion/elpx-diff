@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 
 import { strToU8, zipSync } from 'fflate';
 
-import { ElpxError, readZip } from '../src/zip.js';
+import { ElpxError, readPackage, readZip } from '../src/zip.js';
 
 const blob = (bytes: Uint8Array): Blob => new Blob([bytes as Uint8Array<ArrayBuffer>]);
 const text = async (bytes: Uint8Array, name: string): Promise<string> =>
@@ -62,4 +62,25 @@ test('rejects entries it cannot read, only when they are read', async () => {
   await expect(read(patch(z, central + 24, 0xff, 0xff, 0xff, 0x7f))).rejects.toThrow('a.txt is too large');
   await expect(read(patch(z, find(z, LOCAL) + 30 + 'a.txt'.length, 0x07))).rejects.toThrow('a.txt is damaged'); // not a deflate stream
   await expect(read(patch(z, find(z, LOCAL), 0))).rejects.toThrow('Damaged ZIP file');
+});
+
+test('readPackage: Finder leftovers do not stop unwrapping, and nested errors name the inner file (#6 review)', async () => {
+  const project = { 'curso/content.xml': strToU8('<ode/>'), '__MACOSX/curso/._content.xml': strToU8('x') };
+  expect([...(await readPackage(blob(zipSync(project)))).keys()]).toEqual(['content.xml']);
+  const nested = zipSync({ 'curso.elpx': zipSync({ 'content.xml': strToU8('<ode/>') }), '._curso.elpx': strToU8('x') });
+  expect([...(await readPackage(blob(nested))).keys()]).toEqual(['content.xml']);
+  const broken = zipSync({ 'curso.elpx': strToU8('not a zip at all') });
+  await expect(readPackage(blob(broken))).rejects.toThrow('curso.elpx: Not a ZIP file');
+});
+
+test('readPackage: a nested project may be as large as a whole package, not only one entry (#6 review)', async () => {
+  // The directory says the inner .elpx inflates to 300 MiB: over one entry's limit, under the package's.
+  const inner = zipSync({ 'content.xml': strToU8('<ode/>') });
+  const outer = zipSync({ 'curso.elpx': [inner, { level: 0 }] });
+  // The outer directory comes after the stored inner ZIP, whose own directory has the same signature.
+  const view = new DataView(outer.buffer, outer.byteOffset, outer.byteLength);
+  let at = outer.length - 4;
+  while (view.getUint32(at, true) !== CENTRAL) at--;
+  const big = patch(outer, at + 24, 0, 0, 0xc0, 0x12); // uncompressed size: 0x12c00000 = 300 MiB
+  expect([...(await readPackage(blob(big))).keys()]).toEqual(['content.xml']);
 });
