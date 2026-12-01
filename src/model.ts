@@ -1,7 +1,7 @@
 import { decodeXML } from 'entities';
 
 import { canonicalJson, ideviceLines } from './text.js';
-import { ElpxError, readZip } from './zip.js';
+import { ElpxError, readPackage } from './zip.js';
 
 export interface Idevice {
   id: string;
@@ -95,7 +95,7 @@ const isResource = (name: string): boolean =>
 const NOISE = new Set(['pp_modified', 'pp_screenshot']);
 
 export async function loadProject(input: Blob | Uint8Array): Promise<Project> {
-  const entries = await readZip(input instanceof Blob ? input : new Blob([input as Uint8Array<ArrayBuffer>]));
+  const entries = await readPackage(input instanceof Blob ? input : new Blob([input as Uint8Array<ArrayBuffer>]));
   const content = entries.get('content.xml');
   if (!content) {
     throw new ElpxError(

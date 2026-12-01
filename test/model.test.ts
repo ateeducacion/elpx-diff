@@ -1,5 +1,8 @@
 import { expect, test } from 'bun:test';
 
+import { strToU8, zipSync } from 'fflate';
+
+import { diffElpx } from '../src/diff.js';
 import { loadProject } from '../src/model.js';
 import { contentXml, elpx, v1, zip } from './helpers.js';
 
@@ -152,4 +155,24 @@ test('rejects a second root element, text outside the root and closing tags with
     'content.xml is not well-formed: <a:x> is closed by </b:x>',
   );
   expect((await loadProject(xml('\n<!-- c -->\n<ode></ode>\n'))).pages).toEqual([]);
+});
+
+test('opens a package wrapped in one folder or nested in a ZIP, as eXeLearning does (#6)', async () => {
+  const files = { 'content.xml': contentXml([{ id: 'p', title: 'Página' }]), 'content/resources/a.png': 'PNG' };
+  const plain = zip(files);
+
+  const wrapped = zip(Object.fromEntries(Object.entries(files).map(([name, body]) => [`curso-main/${name}`, body])));
+  const project = await loadProject(wrapped);
+  expect(project.pages.map((p) => p.title)).toEqual(['Página']);
+  expect([...project.resources.keys()]).toEqual(['content/resources/a.png']); // without the folder
+
+  const outer = (inner: Record<string, Uint8Array>): Uint8Array =>
+    zipSync({ 'LEEME.txt': strToU8('Abre el .elpx'), ...inner });
+  expect((await loadProject(outer({ 'curso.elpx': plain }))).pages.map((p) => p.title)).toEqual(['Página']);
+  expect((await diffElpx(plain, outer({ 'curso.ELP': wrapped }))).identical).toBe(true);
+
+  await expect(loadProject(outer({ 'a.elpx': plain, 'b.elpx': plain }))).rejects.toThrow('more than one project');
+  // Only one level down, and never when the ZIP is itself a project.
+  await expect(loadProject(outer({ 'c.elpx': outer({ 'd.elpx': plain }) }))).rejects.toThrow('content.xml is missing');
+  expect((await loadProject(zip({ ...files, 'copia.elpx': 'x' }))).pages).toHaveLength(1);
 });

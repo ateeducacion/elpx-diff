@@ -76,3 +76,25 @@ export async function readZip(blob: Blob): Promise<Map<string, ZipEntry>> {
   }
   return entries;
 }
+
+/**
+ * The entries of a package, found where eXeLearning's importer finds them: a single top-level folder is
+ * stripped (GitHub's "Download ZIP" wraps everything in one), and a ZIP that holds exactly one
+ * .elp/.elpx at its root and no content.xml is opened one level down.
+ */
+export async function readPackage(blob: Blob, nested = false): Promise<Map<string, ZipEntry>> {
+  let entries = await readZip(blob);
+  const names = [...entries.keys()];
+  const top = names[0]?.split('/')[0];
+  if (top !== undefined && names.every((name) => name.startsWith(`${top}/`))) {
+    const strip = (name: string): string => name.slice(top.length + 1);
+    entries = new Map([...entries].map(([name, entry]) => [strip(name), { ...entry, name: strip(name) }]));
+  }
+  if (!nested && !entries.has('content.xml') && !entries.has('contentv3.xml')) {
+    const inner = [...entries.keys()].filter((name) => !name.includes('/') && /\.elpx?$/i.test(name));
+    if (inner.length > 1) throw new ElpxError('The ZIP holds more than one project: extract the one to compare');
+    const only = entries.get(inner[0] ?? '');
+    if (only) return readPackage(new Blob([(await only.read()) as Uint8Array<ArrayBuffer>]), true);
+  }
+  return entries;
+}

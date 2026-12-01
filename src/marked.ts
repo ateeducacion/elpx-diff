@@ -6,7 +6,7 @@ import { ideviceName } from './idevices.js';
 import { loadProject } from './model.js';
 import { hunks, lineHtml, pairs } from './render.js';
 import { htmlToLines } from './text.js';
-import { ElpxError, readZip, type ZipEntry } from './zip.js';
+import { ElpxError, readPackage, type ZipEntry } from './zip.js';
 
 /** The page that lists every page with changes, at the root of the copy next to index.html. */
 export const SUMMARY_PAGE = 'elpx-diff.html';
@@ -842,8 +842,8 @@ export async function markProject(
     loadProject(older),
     loadProject(newer),
     loadProject(newer),
-    readZip(newer),
-    readZip(older),
+    readPackage(newer),
+    readPackage(older),
   ]);
   const fileName = (x: Blob | Uint8Array): string | undefined =>
     'name' in x && typeof x.name === 'string' ? x.name : undefined;
