@@ -6,7 +6,7 @@ import { ideviceName } from './idevices.js';
 import { loadProject } from './model.js';
 import { hunks, lineHtml, pairs } from './render.js';
 import { htmlToLines } from './text.js';
-import { ElpxError, readZip, type ZipEntry } from './zip.js';
+import { ElpxError, MAX_TOTAL, readPackage, type ZipEntry } from './zip.js';
 
 /** The page that lists every page with changes, at the root of the copy next to index.html. */
 export const SUMMARY_PAGE = 'elpx-diff.html';
@@ -36,8 +36,6 @@ export interface ModeMessage {
   anchor?: string;
 }
 
-// Every file of the new version is inflated to build the copy; this bounds a zip bomb.
-const MAX_TOTAL = 1024 * 1024 * 1024;
 /** Already compressed: stored as they are instead of deflated again. */
 const STORED = /\.(?:png|jpe?g|gif|webp|avif|mp4|m4v|webm|ogg|ogv|mp3|m4a|wav|pdf|zip|elpx|woff2?)$/i;
 /** The pages of an eXeLearning web export. */
@@ -838,13 +836,9 @@ export async function markProject(
   const [older, newer] = [toBlob(before), toBlob(after)];
   // The comparison may give an item of the new version the id of the old item it matches (alignIds),
   // in place; the exported pages keep the original ids, so a second, untouched reading maps them back.
-  const [a, b, original, entries, oldEntries] = await Promise.all([
-    loadProject(older),
-    loadProject(newer),
-    loadProject(newer),
-    readZip(newer),
-    readZip(older),
-  ]);
+  // Each package is found once: a project nested in a ZIP is inflated once, not once per reading.
+  const [entries, oldEntries] = await Promise.all([readPackage(newer), readPackage(older)]);
+  const [a, b, original] = await Promise.all([loadProject(oldEntries), loadProject(entries), loadProject(entries)]);
   const fileName = (x: Blob | Uint8Array): string | undefined =>
     'name' in x && typeof x.name === 'string' ? x.name : undefined;
   const diff = diffProjects(a, b, {

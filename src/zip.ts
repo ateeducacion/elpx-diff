@@ -15,6 +15,8 @@ export interface ZipEntry {
 // bomb. The marked copy, which bounds the whole package instead, asks for more.
 // The size is the one the directory declares, and nothing is inflated past it.
 const MAX_INFLATED = 256 * 1024 * 1024;
+/** What a whole package may inflate to: the marked copy, and a project nested in a ZIP. */
+export const MAX_TOTAL = 1024 * 1024 * 1024;
 
 const bytes = async (blob: Blob, offset: number, length: number): Promise<Uint8Array> =>
   new Uint8Array(await blob.slice(offset, offset + length).arrayBuffer());
@@ -73,6 +75,37 @@ export async function readZip(blob: Blob): Promise<Map<string, ZipEntry>> {
         }
       },
     });
+  }
+  return entries;
+}
+
+/**
+ * The entries of a package, found where eXeLearning's importer finds them: a single top-level folder is
+ * stripped (GitHub's "Download ZIP" wraps everything in one), and a ZIP that holds exactly one
+ * .elp/.elpx at its root and no content.xml is opened one level down.
+ */
+export async function readPackage(blob: Blob, nested = false): Promise<Map<string, ZipEntry>> {
+  let entries = await readZip(blob);
+  // Finder adds __MACOSX/ and ._* resource forks to the ZIPs it makes: they are not part of the project.
+  for (const name of entries.keys())
+    if (name.startsWith('__MACOSX/') || name.split('/').pop()!.startsWith('._')) entries.delete(name);
+  const names = [...entries.keys()];
+  const top = names[0]?.split('/')[0];
+  if (top !== undefined && names.every((name) => name.startsWith(`${top}/`))) {
+    const strip = (name: string): string => name.slice(top.length + 1);
+    entries = new Map([...entries].map(([name, entry]) => [strip(name), { ...entry, name: strip(name) }]));
+  }
+  if (!nested && !entries.has('content.xml') && !entries.has('contentv3.xml')) {
+    const inner = [...entries.keys()].filter((name) => !name.includes('/') && /\.elpx?$/i.test(name));
+    if (inner.length > 1) throw new ElpxError('The ZIP holds more than one project: extract the one to compare');
+    const only = entries.get(inner[0] ?? '');
+    if (only) {
+      try {
+        return await readPackage(new Blob([(await only.read(MAX_TOTAL)) as Uint8Array<ArrayBuffer>]), true);
+      } catch (error) {
+        throw error instanceof ElpxError ? new ElpxError(`${only.name}: ${error.message}`) : error;
+      }
+    }
   }
   return entries;
 }
