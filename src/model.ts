@@ -151,7 +151,8 @@ export async function loadProject(input: Blob | Uint8Array | Map<string, ZipEntr
   }));
 
   // The XML lists pages flat; the tree comes from the parent ids and the order among siblings.
-  const ids = new Set(flat.map((f) => f.page.id));
+  // An empty id is no id: a page without one is a root page, not the parent of every root page.
+  const ids = new Set(flat.map((f) => f.page.id).filter(Boolean));
   const pages: Page[] = [];
   const visit = (parentId: string | undefined, depth: number): void => {
     for (const f of flat

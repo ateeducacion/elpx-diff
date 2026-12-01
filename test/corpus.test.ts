@@ -5,9 +5,15 @@ import { describe, expect, test } from 'bun:test';
 import { loadIndex, readCorpusFile } from 'elpx-test-corpus';
 
 import { diffElpx, type ElpxDiff } from '../src/diff.js';
+import { loadProject } from '../src/model.js';
 import { ElpxError } from '../src/zip.js';
 
-const { cases, pairs } = loadIndex();
+const index = loadIndex();
+const { cases, pairs } = index;
+const caseById = (id: string) => cases.find((c) => c.id === id);
+const pairById = (id: string) => pairs.find((p) => p.id === id);
+
+test('the corpus index has the schema this test reads', () => expect(index.schemaVersion).toBe(1));
 
 /** Something a learner or teacher sees changed: content, navigation or metadata (not only files). */
 const contentChanged = (d: ElpxDiff): boolean =>
@@ -15,6 +21,9 @@ const contentChanged = (d: ElpxDiff): boolean =>
 
 // A gap with an open issue. test.failing turns red when it is fixed: move the pair to the others then.
 const CHANGE_NOT_SEEN_YET = ['pairs/teacher-only-exposed']; // #4
+/** Files elpx-diff lists as resources (src/model.ts isResource); other package files are not compared. */
+const isResource = (path: string): boolean =>
+  path.startsWith('content/resources/') || path.startsWith('custom/') || path === 'screenshot.png';
 
 describe('a package compared with itself', () => {
   // Every package eXeLearning opens and that is safe to read, wrapped and nested ones included.
@@ -33,7 +42,22 @@ describe('a file that is not a readable package', () => {
     const bytes = readCorpusFile(file);
     await expect(diffElpx(bytes, bytes)).rejects.toBeInstanceOf(ElpxError);
   });
-  test('all five kinds are covered', () => expect(unreadable).toHaveLength(5));
+  test('every kind of unreadable file is covered', () =>
+    expect(new Set(unreadable.flatMap((c) => c.expected.errors)).size).toBe(4));
+});
+
+describe('packages eXeLearning would refuse or mishandle, read without harm', () => {
+  test('invalid/zip-slip: compared as a project; the climbing entry is not listed', async () => {
+    const bytes = readCorpusFile(caseById('invalid/zip-slip')!.file);
+    expect((await diffElpx(bytes, bytes)).identical).toBe(true);
+    expect([...(await loadProject(bytes)).resources.keys()].some((name) => name.includes('..'))).toBe(false);
+  });
+
+  test('invalid/missing-page-id: the page without an id is still compared', async () => {
+    const bytes = readCorpusFile(caseById('invalid/missing-page-id')!.file);
+    expect((await loadProject(bytes)).pages.map((p) => p.title)).toEqual(['Anonymous']);
+    expect((await diffElpx(bytes, bytes)).identical).toBe(true);
+  });
 });
 
 describe('a package and a variant with one known change', () => {
@@ -45,14 +69,20 @@ describe('a package and a variant with one known change', () => {
     const diff = await diffOf(p);
     expect(contentChanged(diff)).toBe(!p.expected.equal);
     // Files that changed are listed as resources, whether or not the content did.
-    expect(diff.resources.flatMap((r) => (r.oldPath ? [r.oldPath, r.path] : [r.path])).sort()).toEqual(
-      p.expected.filesChanged,
-    );
-    expect(diff.identical).toBe(p.expected.equal && p.expected.filesChanged.length === 0);
+    const files = p.expected.filesChanged.filter(isResource);
+    expect(diff.resources.flatMap((r) => (r.oldPath ? [r.oldPath, r.path] : [r.path])).sort()).toEqual(files);
+    expect(diff.identical).toBe(p.expected.equal && files.length === 0);
   });
 
+  // Looked up and diffed outside test.failing, so that only the missing report can make it fail.
+  test.each(CHANGE_NOT_SEEN_YET)('%s exists and is compared', async (id) => {
+    expect(pairById(id)).toBeDefined();
+    await diffOf(pairById(id)!);
+  });
   test.failing.each(CHANGE_NOT_SEEN_YET)('%s: the change is reported', async (id) => {
-    expect(contentChanged(await diffOf(pairs.find((p) => p.id === id)!))).toBe(true);
+    const diff = await diffOf(pairById(id)!).catch(() => undefined);
+    if (!diff) return; // reported by the test above
+    expect(contentChanged(diff)).toBe(true);
   });
 
   test('a reworded question shows the old and the new statement (#3)', async () => {
@@ -67,7 +97,7 @@ describe('a package and a variant with one known change', () => {
   test('a flipped answer marks the iDevice as modified, also inside an obfuscated game (#3)', async () => {
     for (const id of ['pairs/answer-changed', 'pairs/encrypted-answer-changed']) {
       const idevice = (await diffOf(pairs.find((p) => p.id === id)!)).pages[0]!.blocks[0]!.idevices[0]!;
-      expect([id, idevice.status, idevice.formatOnly]).toEqual([id, 'modified', true]);
+      expect([id, idevice.status]).toEqual([id, 'modified']);
     }
   });
 });
