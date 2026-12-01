@@ -178,3 +178,27 @@ test('diffProjects compares projects that are already loaded', async () => {
   expect(diff.summary).toEqual({ added: 3, modified: 3, removed: 2 });
   expect(diff.before.name).toBe('');
 });
+
+test('a change only in the JSON of an iDevice that also has HTML is reported (#3)', async () => {
+  const html = '<div class="TOFP-instructions"><p>Elige</p></div>';
+  const game = (question: string, solution: number): string =>
+    JSON.stringify({ typeGame: 'TrueOrFalse', questionsGame: [{ question: `<p>${question}</p>`, solution }] });
+  const idevice = async (a: string, b: string) =>
+    (await diffElpx(single(html, { json: a }), single(html, { json: b }))).pages[0]!.blocks[0]!.idevices[0]!;
+
+  // A reworded question: the lines that changed.
+  const reworded = await idevice(game('El agua hierve a 100 °C', 1), game('El agua hierve a 50 °C', 1));
+  expect(reworded.status).toBe('modified');
+  expect(reworded.lines.filter((l) => l.op !== ' ').map((l) => l.op + l.text)).toEqual([
+    '-El agua hierve a 100 °C',
+    '+El agua hierve a 50 °C',
+  ]);
+
+  // Which answer is correct has no text of its own: the iDevice is modified, with the same lines.
+  const flipped = await idevice(game('El agua hierve a 100 °C', 1), game('El agua hierve a 100 °C', 0));
+  expect([flipped.status, flipped.formatOnly]).toEqual(['modified', true]);
+
+  // The same JSON on both sides is no change.
+  const same = await diffElpx(single(html, { json: game('x y', 1) }), single(html, { json: game('x y', 1) }));
+  expect(same.identical).toBe(true);
+});

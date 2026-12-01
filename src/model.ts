@@ -7,7 +7,7 @@ export interface Idevice {
   id: string;
   type: string;
   lines: string[];
-  /** Source the lines come from, to notice changes the text does not show (formatting, settings). */
+  /** Source the lines come from (HTML and JSON), to notice changes the text does not show (formatting, settings). */
   raw: string;
 }
 export interface Block {
@@ -113,7 +113,7 @@ export async function loadProject(input: Blob | Uint8Array): Promise<Project> {
                 id: text(c, 'odeIdeviceId'),
                 type: text(c, 'odeIdeviceTypeName'),
                 lines: ideviceLines(html, json),
-                raw: html.trim() || json.trim(),
+                raw: [html.trim(), json.trim()].filter(Boolean).join('\n'),
               };
             })
             .sort((x, y) => x.order - y.order)

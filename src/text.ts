@@ -82,7 +82,11 @@ export function jsonToLines(value: unknown, out: string[] = []): string[] {
 
 const DATAGAME = /<div[^>]*class\s*=\s*["'][^"']*-DataGame[^"']*["'][^>]*>([\s\S]*?)<\/div>/gi;
 
-/** Lines of one iDevice: its HTML (with game data decoded), or its JSON properties when it has no HTML. */
+/**
+ * Lines of one iDevice: its HTML (with game data decoded), then whatever its JSON properties add.
+ * A text iDevice repeats its HTML in the JSON, so lines the HTML already has are not repeated; a
+ * true/false keeps only its instructions in the HTML and its questions in the JSON.
+ */
 export function ideviceLines(htmlView: string, jsonProperties: string): string[] {
   const lines: string[] = [];
   const html = htmlView.replace(DATAGAME, (_all, body: string) => {
@@ -95,12 +99,16 @@ export function ideviceLines(htmlView: string, jsonProperties: string): string[]
     return '';
   });
   lines.unshift(...htmlToLines(html));
-  if (lines.length === 0 && jsonProperties.trim()) {
+  if (jsonProperties.trim()) {
+    const shown = new Set(lines);
+    let fromJson: string[];
     try {
-      jsonToLines(JSON.parse(jsonProperties), lines);
+      fromJson = jsonToLines(JSON.parse(jsonProperties));
     } catch {
-      lines.push(...htmlToLines(jsonProperties));
+      // Damaged JSON is only worth reading as text when there is nothing else to show.
+      fromJson = lines.length === 0 ? htmlToLines(jsonProperties) : [];
     }
+    lines.push(...fromJson.filter((line) => !shown.has(line)));
   }
   return lines;
 }

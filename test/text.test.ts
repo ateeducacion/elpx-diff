@@ -76,6 +76,27 @@ test('game data: obfuscated or plain JSON, unreadable data ignored', () => {
 test('iDevices without HTML use their JSON properties', () => {
   expect(ideviceLines('', '{"ideviceId":"x1","eXeFormInstructions":"<p>Completa</p>","n":3}')).toEqual(['Completa']);
   expect(ideviceLines('', '<p>no es JSON</p>')).toEqual(['no es JSON']);
-  expect(ideviceLines('<p>HTML</p>', '{"textTextarea":"<p>JSON</p>"}')).toEqual(['HTML']); // the HTML wins: the JSON repeats it
   expect(ideviceLines('', '  ')).toEqual([]);
+});
+
+test('iDevices with HTML and JSON: the JSON adds what the HTML does not show', () => {
+  // A text iDevice repeats its HTML in the JSON: nothing is shown twice.
+  expect(
+    ideviceLines('<p>Hola</p><p>Mundo</p>', '{"ideviceId":"x1","textTextarea":"<p>Hola</p><p>Mundo</p>"}'),
+  ).toEqual(['Hola', 'Mundo']);
+  // A true/false keeps its instructions in the HTML and its questions only in the JSON.
+  const game = {
+    typeGame: 'TrueOrFalse',
+    eXeGameInstructions: '<p>Elige</p>',
+    questionsGame: [{ question: '<p>El agua hierve a 100 °C</p>', feedback: '<p>A 1 atm</p>', solution: 1 }],
+    msgs: { msgTrue: 'Verdadero' },
+  };
+  expect(ideviceLines('<div class="TOFP-instructions"><p>Elige</p></div>', JSON.stringify(game))).toEqual([
+    'Elige',
+    'TrueOrFalse',
+    'El agua hierve a 100 °C',
+    'A 1 atm',
+  ]);
+  // Damaged JSON next to readable HTML is not shown as text.
+  expect(ideviceLines('<p>HTML</p>', '{"textTextarea":"<p>roto')).toEqual(['HTML']);
 });
