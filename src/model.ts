@@ -54,23 +54,31 @@ const localName = (name: string): string => name.replace(/^.*:/, '');
 function parseXml(xml: string): Node {
   const root: Node = { name: '', children: [], text: '' };
   const stack = [root];
+  /** Qualified names of the open elements, as written, parallel to stack (without the root). */
+  const open: string[] = [];
   const malformed = (what: string): ElpxError => new ElpxError(`content.xml is not well-formed: ${what}`);
   for (const m of xml.matchAll(TOKEN)) {
     const top = stack[stack.length - 1]!;
     if (m[1] !== undefined) top.text += m[1];
     else if (m[4] !== undefined) top.text += decodeXML(m[4]);
     else if (m[2] !== undefined) {
+      if (top === root && root.children.length > 0) throw malformed('more than one root element');
       const node: Node = { name: localName(m[2]), children: [], text: '' };
       top.children.push(node);
-      if (!m[3]) stack.push(node);
+      if (!m[3]) {
+        stack.push(node);
+        open.push(m[2]);
+      }
     } else if (m[0].startsWith('</')) {
-      const name = localName(m[0].slice(2, -1).trim());
-      if (stack.length === 1) throw malformed(`</${name}> closes nothing`);
-      if (name !== top.name) throw malformed(`<${top.name}> is closed by </${name}>`);
+      const name = m[0].slice(2, -1).trim();
+      const expected = open.pop();
+      if (expected === undefined) throw malformed(`</${name}> closes nothing`);
+      if (name !== expected) throw malformed(`<${expected}> is closed by </${name}>`);
       stack.pop();
     }
   }
-  if (stack.length > 1) throw malformed(`<${stack[stack.length - 1]!.name}> is never closed`);
+  if (open.length > 0) throw malformed(`<${open[open.length - 1]}> is never closed`);
+  if (root.text.trim() !== '') throw malformed('text outside the root element');
   return root;
 }
 

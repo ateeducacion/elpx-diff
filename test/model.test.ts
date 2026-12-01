@@ -139,3 +139,17 @@ test('rejects a content.xml whose elements do not close where they should (#5)',
   );
   expect((await loadProject(fine)).title).toBe('</b> <i>');
 });
+
+test('rejects a second root element, text outside the root and closing tags with another prefix (#5 review)', async () => {
+  const xml = (body: string): Uint8Array => zip({ 'content.xml': `<?xml version="1.0"?>${body}` });
+  await expect(loadProject(xml('<ode></ode><ode></ode>'))).rejects.toThrow(
+    'content.xml is not well-formed: more than one root element',
+  );
+  await expect(loadProject(xml('<ode></ode>basura'))).rejects.toThrow(
+    'content.xml is not well-formed: text outside the root element',
+  );
+  await expect(loadProject(xml('<ode><a:x></b:x></ode>'))).rejects.toThrow(
+    'content.xml is not well-formed: <a:x> is closed by </b:x>',
+  );
+  expect((await loadProject(xml('\n<!-- c -->\n<ode></ode>\n'))).pages).toEqual([]);
+});
