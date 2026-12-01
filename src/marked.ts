@@ -1,7 +1,7 @@
 import { type Zippable, zipSync } from 'fflate';
 
 import { diffProjects, type ElpxDiff, type IdeviceDiff, type LineDiff, type PageDiff, pageTally } from './diff.js';
-import { type Lang, strings } from './i18n.js';
+import { type Lang, settingChange, strings } from './i18n.js';
 import { ideviceName } from './idevices.js';
 import { loadProject } from './model.js';
 import { hunks, lineHtml, pairs } from './render.js';
@@ -334,11 +334,15 @@ function markPage(
       .filter(Boolean)
       .join(' · ');
   const changes = (i: IdeviceDiff): string => {
-    if (i.formatOnly) return `<p class="elpx-diff-note">${t.formatOnly}</p>`;
+    const settings = i.settings.length
+      ? `<p class="elpx-diff-note">${i.settings.map((s) => esc(settingChange(s, lang))).join('<br>')}</p>`
+      : '';
+    if (i.formatOnly) return `${settings}<p class="elpx-diff-note">${t.formatOnly}</p>`;
     // Only the changed lines: the iDevice itself, right below, gives the context.
     const lines = hunks(i.lines, 0);
-    if (!lines.some((l) => typeof l === 'object')) return `<p class="elpx-diff-note">${t.movedIdevice}</p>`;
-    return `<ol>${pairs(lines)
+    if (!lines.some((l) => typeof l === 'object'))
+      return settings && !i.moved ? settings : `${settings}<p class="elpx-diff-note">${t.movedIdevice}</p>`;
+    return `${settings}<ol>${pairs(lines)
       .map(([a, b]) =>
         typeof a === 'number'
           ? lineHtml(a, lang)
@@ -410,6 +414,11 @@ function markPage(
       ? `<p>${esc(side === 'new' ? t.renamedFrom(page.oldTitle || t.untitled) : t.renamedTo(page.title || t.untitled))}</p>`
       : '',
     page.moved ? `<p>${t.movedPage}</p>` : '',
+    // Settings of the page and of its boxes (an iDevice's are shown on the iDevice).
+    ...page.settings.map((s) => `<p>${esc(settingChange(s, lang))}</p>`),
+    ...page.blocks.flatMap((b) =>
+      b.settings.map((s) => `<p>${esc(b.name || t.untitled)}: ${esc(settingChange(s, lang))}</p>`),
+    ),
     // A box with another name counts as a change: which one, and its other name.
     ...page.blocks
       .filter((b) => b.oldName !== undefined && b.status === 'modified')

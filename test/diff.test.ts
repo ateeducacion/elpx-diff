@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test';
 
 import { diffElpx, diffProjects } from '../src/diff.js';
 import { loadProject } from '../src/model.js';
+import { renderHtml, renderText } from '../src/render.js';
 import { elpx, type P, single, v1, v2 } from './helpers.js';
 
 test('reports added, modified and removed content, metadata and files', async () => {
@@ -212,4 +213,71 @@ test('ids in the JSON regenerated, or the JSON written again, is no change (#3 r
     json: '{"textInfoDurationTextInput":"Duration:","textTextarea":"<p>Texto</p>","ideviceId":"other"}',
   });
   expect((await diffElpx(a, b)).identical).toBe(true);
+});
+
+test('settings a teacher chooses are compared and named (#4)', async () => {
+  const project = (
+    pageProps: Record<string, string>,
+    blockProps: Record<string, string>,
+    ideviceProps: Record<string, string>,
+  ) =>
+    elpx([
+      {
+        id: 'p',
+        title: 'Página',
+        props: pageProps,
+        blocks: [
+          {
+            id: 'b',
+            name: 'Caja',
+            props: blockProps,
+            idevices: [{ id: 'i', html: '<p>Hola</p>', props: ideviceProps }],
+          },
+        ],
+      },
+    ]);
+  const diff = await diffElpx(
+    project({ visibility: 'true' }, { teacherOnly: 'false', minimized: 'false' }, { visibility: 'true' }),
+    project(
+      { visibility: 'false' },
+      { teacherOnly: 'true', minimized: 'false' },
+      { visibility: 'false', cssClass: 'aviso' },
+    ),
+  );
+  const [page] = diff.pages;
+  expect(page!.status).toBe('modified');
+  expect(page!.settings).toEqual([{ key: 'visibility', before: 'true', after: 'false' }]);
+  expect(page!.blocks[0]!.status).toBe('modified');
+  expect(page!.blocks[0]!.settings).toEqual([{ key: 'teacherOnly', before: 'false', after: 'true' }]);
+  const idevice = page!.blocks[0]!.idevices[0]!;
+  expect([idevice.status, idevice.formatOnly]).toEqual(['modified', false]);
+  expect(idevice.settings).toEqual([
+    { key: 'visibility', before: 'true', after: 'false' },
+    { key: 'cssClass', before: '', after: 'aviso' },
+  ]);
+  expect(diff.summary).toEqual({ added: 0, modified: 3, removed: 0 });
+
+  const text = renderText(diff, { lang: 'en', color: false });
+  expect(text).toContain('Teacher only: no → yes');
+  expect(text).toContain('Visible: yes → no');
+  expect(renderText(diff, { lang: 'es', color: false })).toContain('Solo profesorado: no → sí');
+  expect(renderHtml(diff, 'en')).toContain('Teacher only: no → yes');
+});
+
+test('a setting written out at its default, or editor bookkeeping, is no change (#4)', async () => {
+  const project = (props: Record<string, string>) =>
+    elpx([
+      {
+        id: 'p',
+        title: 'P',
+        props,
+        blocks: [{ id: 'b', name: 'B', props, idevices: [{ id: 'i', html: '<p>x</p>', props }] }],
+      },
+    ]);
+  // An older save without the keys, and a newer one that writes them at their defaults.
+  const defaults = { visibility: 'true', teacherOnly: 'false', allowToggle: 'true', minimized: 'false', cssClass: '' };
+  expect((await diffElpx(project({}), project(defaults))).identical).toBe(true);
+  // titlePage, titleNode, editableInPage and identifier are the editor's own bookkeeping.
+  const bookkeeping = { titlePage: 'x', titleNode: 'y', editableInPage: 'true', identifier: 'z' };
+  expect((await diffElpx(project({}), project(bookkeeping))).identical).toBe(true);
 });

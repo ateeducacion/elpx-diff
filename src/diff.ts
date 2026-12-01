@@ -1,7 +1,7 @@
 import { diffArrays, diffWordsWithSpace } from 'diff';
 
 import type { Tally } from './i18n.js';
-import { type Block, type Idevice, loadProject, type Page, type Project } from './model.js';
+import { type Block, type Idevice, loadProject, type Page, type Project, type Settings } from './model.js';
 
 export type Status = 'added' | 'removed' | 'modified' | 'unchanged';
 
@@ -15,11 +15,18 @@ export interface LineDiff {
   /** Word-level detail when a removed line and an added line are two versions of the same text. */
   words?: Word[];
 }
+/** A setting with another value in the new version. */
+export interface SettingDiff {
+  key: string;
+  before: string;
+  after: string;
+}
 export interface IdeviceDiff {
   id: string;
   type: string;
   status: Status;
   moved: boolean;
+  settings: SettingDiff[];
   /** Same text, different markup or settings. */
   formatOnly: boolean;
   lines: LineDiff[];
@@ -30,6 +37,7 @@ export interface BlockDiff {
   oldName?: string;
   status: Status;
   moved: boolean;
+  settings: SettingDiff[];
   idevices: IdeviceDiff[];
 }
 export interface PageDiff {
@@ -39,6 +47,7 @@ export interface PageDiff {
   depth: number;
   status: Status;
   moved: boolean;
+  settings: SettingDiff[];
   blocks: BlockDiff[];
 }
 export interface MetaDiff {
@@ -95,6 +104,14 @@ function diffLines(a: string[], b: string[]): LineDiff[] {
   }
   return out;
 }
+
+/** The settings that differ between both versions of an item (none when it exists on one side only). */
+const settingsDiff = (a: { settings: Settings } | undefined, b: { settings: Settings } | undefined): SettingDiff[] =>
+  a && b
+    ? Object.keys(b.settings)
+        .filter((key) => a.settings[key] !== b.settings[key])
+        .map((key) => ({ key, before: a.settings[key] ?? '', after: b.settings[key]! }))
+    : [];
 
 interface Pair<T> {
   a?: T;
@@ -198,12 +215,14 @@ export function diffProjects(a: Project, b: Project, names: { before?: string; a
     const lines = diffLines(x.a?.lines ?? [], x.b?.lines ?? []);
     const textChanged = lines.some((line) => line.op !== ' ');
     const formatOnly = !!x.a && !!x.b && !textChanged && x.a.raw !== x.b.raw;
+    const settings = settingsDiff(x.a, x.b);
     const it = (x.b ?? x.a)!;
     return {
       id: it.id,
       type: it.type,
-      status: count(side(x) ?? (textChanged || formatOnly || x.moved ? 'modified' : 'unchanged')),
+      status: count(side(x) ?? (textChanged || formatOnly || settings.length || x.moved ? 'modified' : 'unchanged')),
       moved: x.moved,
+      settings,
       formatOnly,
       lines,
     };
@@ -211,15 +230,20 @@ export function diffProjects(a: Project, b: Project, names: { before?: string; a
   const block = (x: Pair<Block>): BlockDiff => {
     const idevices = merge(x.a?.idevices ?? [], x.b?.idevices ?? [], idevicesA, idevicesB).map(idevice);
     const renamed = !!x.a && !!x.b && x.a.name !== x.b.name;
-    if (renamed || (x.moved && side(x) === undefined)) count('modified');
+    const settings = settingsDiff(x.a, x.b);
+    if (renamed || settings.length || (x.moved && side(x) === undefined)) count('modified');
     const it = (x.b ?? x.a)!;
     return {
       id: it.id,
       name: it.name,
       ...(renamed ? { oldName: x.a!.name } : {}),
       status:
-        side(x) ?? (renamed || x.moved || idevices.some((i) => i.status !== 'unchanged') ? 'modified' : 'unchanged'),
+        side(x) ??
+        (renamed || settings.length || x.moved || idevices.some((i) => i.status !== 'unchanged')
+          ? 'modified'
+          : 'unchanged'),
       moved: x.moved,
+      settings,
       idevices,
     };
   };
@@ -227,17 +251,23 @@ export function diffProjects(a: Project, b: Project, names: { before?: string; a
     const blocks = merge(x.a?.blocks ?? [], x.b?.blocks ?? [], blocksA, blocksB).map(block);
     const renamed = !!x.a && !!x.b && x.a.title !== x.b.title;
     const moved = x.moved || (!!x.a && !!x.b && x.a.parentId !== x.b.parentId);
+    const settings = settingsDiff(x.a, x.b);
     const own = side(x);
     if (own) count(own);
-    else if (renamed || moved) count('modified');
+    else if (renamed || moved || settings.length) count('modified');
     const it = (x.b ?? x.a)!;
     return {
       id: it.id,
       title: it.title,
       ...(renamed ? { oldTitle: x.a!.title } : {}),
       depth: it.depth,
-      status: own ?? (renamed || moved || blocks.some((k) => k.status !== 'unchanged') ? 'modified' : 'unchanged'),
+      status:
+        own ??
+        (renamed || moved || settings.length || blocks.some((k) => k.status !== 'unchanged')
+          ? 'modified'
+          : 'unchanged'),
       moved,
+      settings,
       blocks,
     };
   };
