@@ -1,6 +1,6 @@
 import { decodeXML } from 'entities';
 
-import { ideviceLines } from './text.js';
+import { canonicalJson, ideviceLines } from './text.js';
 import { ElpxError, readZip } from './zip.js';
 
 export interface Idevice {
@@ -113,7 +113,7 @@ export async function loadProject(input: Blob | Uint8Array): Promise<Project> {
                 id: text(c, 'odeIdeviceId'),
                 type: text(c, 'odeIdeviceTypeName'),
                 lines: ideviceLines(html, json),
-                raw: [html.trim(), json.trim()].filter(Boolean).join('\n'),
+                raw: [html.trim(), canonicalJson(json.trim())].filter(Boolean).join('\n'),
               };
             })
             .sort((x, y) => x.order - y.order)

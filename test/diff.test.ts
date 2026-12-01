@@ -202,3 +202,14 @@ test('a change only in the JSON of an iDevice that also has HTML is reported (#3
   const same = await diffElpx(single(html, { json: game('x y', 1) }), single(html, { json: game('x y', 1) }));
   expect(same.identical).toBe(true);
 });
+
+test('ids in the JSON regenerated, or the JSON written again, is no change (#3 review)', async () => {
+  const html = '<p>Texto</p>';
+  const a = single(html, {
+    json: '{"ideviceId":"i","textTextarea":"<p>Texto</p>","textInfoDurationTextInput":"Duración:"}',
+  });
+  const b = single(html, {
+    json: '{"textInfoDurationTextInput":"Duration:","textTextarea":"<p>Texto</p>","ideviceId":"other"}',
+  });
+  expect((await diffElpx(a, b)).identical).toBe(true);
+});

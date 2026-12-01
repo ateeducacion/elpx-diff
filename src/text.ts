@@ -65,9 +65,14 @@ export function decryptDataGame(payload: string): string {
   return out;
 }
 
+/** Keys that are not the author's content: ids, interface messages and the editor's labels, in its UI language. */
+const NOT_CONTENT = /^(?:msgs|textInfo\w*TextInput|.*[iI][dD])$/;
+/** Also skipped as text: settings whose value is a word. */
+const NOT_TEXT = /^typeGame$/;
+
 /**
  * Text of every string in an iDevice's JSON, in document order.
- * ponytail: heuristic (skips ids, the games' interface messages and strings without letters), no per-iDevice schema.
+ * ponytail: heuristic (skips ids, labels, interface messages and strings without letters), no per-iDevice schema.
  */
 export function jsonToLines(value: unknown, out: string[] = []): string[] {
   if (typeof value === 'string') {
@@ -75,9 +80,34 @@ export function jsonToLines(value: unknown, out: string[] = []): string[] {
   } else if (Array.isArray(value)) {
     for (const item of value) jsonToLines(item, out);
   } else if (value && typeof value === 'object') {
-    for (const [key, item] of Object.entries(value)) if (!/^(?:msgs|.*[iI][dD])$/.test(key)) jsonToLines(item, out);
+    for (const [key, item] of Object.entries(value))
+      if (!NOT_CONTENT.test(key) && !NOT_TEXT.test(key)) jsonToLines(item, out);
   }
   return out;
+}
+
+/**
+ * The JSON properties as compared for settings changes: without ids, labels and interface messages,
+ * keys sorted, so regenerated ids, another editor language or a re-serialization are no change.
+ * Text that is not JSON is returned as it is.
+ */
+export function canonicalJson(json: string): string {
+  const clean = (value: unknown): unknown =>
+    Array.isArray(value)
+      ? value.map(clean)
+      : value && typeof value === 'object'
+        ? Object.fromEntries(
+            Object.entries(value)
+              .filter(([key]) => !NOT_CONTENT.test(key))
+              .sort(([a], [b]) => (a < b ? -1 : 1))
+              .map(([key, item]) => [key, clean(item)]),
+          )
+        : value;
+  try {
+    return JSON.stringify(clean(JSON.parse(json)));
+  } catch {
+    return json;
+  }
 }
 
 const DATAGAME = /<div[^>]*class\s*=\s*["'][^"']*-DataGame[^"']*["'][^>]*>([\s\S]*?)<\/div>/gi;
@@ -100,7 +130,9 @@ export function ideviceLines(htmlView: string, jsonProperties: string): string[]
   });
   lines.unshift(...htmlToLines(html));
   if (jsonProperties.trim()) {
-    const shown = new Set(lines);
+    // Lines the HTML already shows, as many times as it shows them.
+    const shown = new Map<string, number>();
+    for (const line of lines) shown.set(line, (shown.get(line) ?? 0) + 1);
     let fromJson: string[];
     try {
       fromJson = jsonToLines(JSON.parse(jsonProperties));
@@ -108,7 +140,11 @@ export function ideviceLines(htmlView: string, jsonProperties: string): string[]
       // Damaged JSON is only worth reading as text when there is nothing else to show.
       fromJson = lines.length === 0 ? htmlToLines(jsonProperties) : [];
     }
-    lines.push(...fromJson.filter((line) => !shown.has(line)));
+    for (const line of fromJson) {
+      const left = shown.get(line) ?? 0;
+      if (left > 0) shown.set(line, left - 1);
+      else lines.push(line);
+    }
   }
   return lines;
 }
