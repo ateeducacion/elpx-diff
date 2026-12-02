@@ -277,7 +277,23 @@ test('a setting written out at its default, or editor bookkeeping, is no change 
   // An older save without the keys, and a newer one that writes them at their defaults.
   const defaults = { visibility: 'true', teacherOnly: 'false', allowToggle: 'true', minimized: 'false', cssClass: '' };
   expect((await diffElpx(project({}), project(defaults))).identical).toBe(true);
-  // titlePage, titleNode, editableInPage and identifier are the editor's own bookkeeping.
-  const bookkeeping = { titlePage: 'x', titleNode: 'y', editableInPage: 'true', identifier: 'z' };
+  // titleNode and identifier are the editor's own bookkeeping, and so is titlePage while the page shows its name.
+  const bookkeeping = { titlePage: 'x', titleNode: 'y', editableInPage: 'false', identifier: 'z' };
   expect((await diffElpx(project({}), project(bookkeeping))).identical).toBe(true);
+});
+
+test('a different title on the page is a change (#4)', async () => {
+  const project = (props: Record<string, string>) =>
+    elpx([
+      { id: 'p', title: 'Tema 1', props, blocks: [{ id: 'b', name: 'B', idevices: [{ id: 'i', html: '<p>x</p>' }] }] },
+    ]);
+  const diff = await diffElpx(
+    project({ titlePage: 'Tema 1', editableInPage: 'false' }),
+    project({ titlePage: 'Tema 1: la célula', editableInPage: 'true' }),
+  );
+  expect(diff.pages[0]!.settings).toEqual([
+    { key: 'editableInPage', before: 'false', after: 'true' },
+    { key: 'titlePage', before: '', after: 'Tema 1: la célula' },
+  ]);
+  expect(renderText(diff, { lang: 'en', color: false })).toContain('Title on the page: (none) → Tema 1: la célula');
 });

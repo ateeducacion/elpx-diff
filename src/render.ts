@@ -114,7 +114,8 @@ export function renderText(diff: ElpxDiff, options: { lang?: Lang; color?: boole
         block.oldName !== undefined ? `${t.wasCalled} "${block.oldName}"` : '',
         block.moved ? t.moved.toLowerCase() : '',
       ].filter(Boolean);
-      if (block.name || blockNotes.length)
+      // A box whose settings changed is named too, so its settings are not read as the page's.
+      if (block.name || blockNotes.length || block.settings.length)
         out.push(
           `${pad}${mark(block.status, `[${block.name}]${blockNotes.length ? ` (${blockNotes.join(', ')})` : ''}`)}`,
         );
