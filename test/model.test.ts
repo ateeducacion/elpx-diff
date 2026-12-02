@@ -3,7 +3,7 @@ import { expect, test } from 'bun:test';
 import { strToU8, zipSync } from 'fflate';
 
 import { diffElpx } from '../src/diff.js';
-import { loadProject } from '../src/model.js';
+import { loadProject, SETTINGS } from '../src/model.js';
 import { readPackage } from '../src/zip.js';
 import { contentXml, elpx, v1, zip } from './helpers.js';
 
@@ -21,6 +21,7 @@ test('reads metadata, pages, boxes, iDevices and resources', async () => {
     type: 'text',
     lines: ['¿Cuál es la capital de España?', 'Elige una.'],
     raw: '<p>¿Cuál es la capital de España?</p><p>Elige una.</p>',
+    settings: SETTINGS,
   });
   expect([...project.resources.keys()]).toEqual(['content/resources/mapa.png', 'content/resources/guia.pdf']); // index.html is generated, not a resource
   expect(project.resources.get('content/resources/mapa.png')!.size).toBe(3);
@@ -67,8 +68,8 @@ test('boxes and iDevices follow their order fields, not the order in the file', 
   const [page] = (await loadProject(zip({ 'content.xml': xml }))).pages;
   expect(page!.blocks.map((b) => b.name)).toEqual(['Uno', 'Dos']);
   expect(page!.blocks[0]!.idevices).toEqual([
-    { id: 'i1', type: 'form', lines: ['Pregunta'], raw: '{"q":"Pregunta"}' },
-    { id: 'i2', type: 'text', lines: [], raw: '' },
+    { id: 'i1', type: 'form', lines: ['Pregunta'], raw: '{"q":"Pregunta"}', settings: SETTINGS },
+    { id: 'i2', type: 'text', lines: [], raw: '', settings: SETTINGS },
   ]);
 });
 

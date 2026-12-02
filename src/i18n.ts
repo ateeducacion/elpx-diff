@@ -76,6 +76,20 @@ const es = {
   notInNew: 'Esta página no está en la versión nueva',
   notInOld: 'Esta página no existía en la versión anterior',
   showMarks: 'Mostrar las marcas',
+  settingNames: {
+    visibility: 'Visible',
+    teacherOnly: 'Solo profesorado',
+    allowToggle: 'Se puede plegar',
+    minimized: 'Plegado',
+    hidePageTitle: 'Título oculto',
+    highlight: 'Destacada',
+    editableInPage: 'Título distinto en la página',
+    titlePage: 'Título en la página',
+    cssClass: 'Clase CSS',
+  } as Record<string, string>,
+  yes: 'sí',
+  no: 'no',
+  none: '(ninguna)',
 };
 
 const en: typeof es = {
@@ -139,9 +153,30 @@ const en: typeof es = {
   notInNew: 'This page is not in the new version',
   notInOld: 'This page did not exist in the old version',
   showMarks: 'Show the marks',
+  settingNames: {
+    visibility: 'Visible',
+    teacherOnly: 'Teacher only',
+    allowToggle: 'Can be folded',
+    minimized: 'Folded',
+    hidePageTitle: 'Title hidden',
+    highlight: 'Highlighted',
+    editableInPage: 'Different title on the page',
+    titlePage: 'Title on the page',
+    cssClass: 'CSS class',
+  },
+  yes: 'yes',
+  no: 'no',
+  none: '(none)',
 };
 
 export const strings = (lang: Lang): typeof es => (lang === 'es' ? es : en);
+
+/** "Teacher only: no → yes": a setting with another value, in the reader's words. */
+export function settingChange(s: { key: string; before: string; after: string }, lang: Lang): string {
+  const t = strings(lang);
+  const value = (v: string): string => (v === 'true' ? t.yes : v === 'false' ? t.no : v || t.none);
+  return `${t.settingNames[s.key] ?? s.key}: ${value(s.before)} → ${value(s.after)}`;
+}
 
 export const formatSize = (bytes: number): string => {
   const units = ['B', 'kB', 'MB', 'GB'];

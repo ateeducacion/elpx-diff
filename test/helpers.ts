@@ -5,12 +5,14 @@ export interface Idev {
   type?: string;
   html?: string;
   json?: string;
+  props?: Record<string, string>;
 }
 export interface P {
   id: string;
   title: string;
   parent?: string;
-  blocks?: { id: string; name: string; idevices: Idev[] }[];
+  props?: Record<string, string>;
+  blocks?: { id: string; name: string; props?: Record<string, string>; idevices: Idev[] }[];
 }
 
 const kv = (tag: string, o: Record<string, string>): string =>
@@ -30,19 +32,21 @@ export function contentXml(pages: P[], meta: Record<string, string> = { pp_title
         p,
         i,
       ) => `<odeNavStructure><odePageId>${p.id}</odePageId><odeParentPageId>${p.parent ?? ''}</odeParentPageId><pageName>${p.title}</pageName>
-<odeNavStructureOrder>${i}</odeNavStructureOrder><odePagStructures>${(p.blocks ?? [])
+<odeNavStructureOrder>${i}</odeNavStructureOrder><odeNavStructureProperties>${kv('odeNavStructureProperty', p.props ?? {})}</odeNavStructureProperties><odePagStructures>${(
+        p.blocks ?? []
+      )
         .map(
           (
             b,
             j,
-          ) => `<odePagStructure><odeBlockId>${b.id}</odeBlockId><blockName>${b.name}</blockName><odePagStructureOrder>${j}</odePagStructureOrder>
+          ) => `<odePagStructure><odeBlockId>${b.id}</odeBlockId><blockName>${b.name}</blockName><odePagStructureOrder>${j}</odePagStructureOrder><odePagStructureProperties>${kv('odePagStructureProperty', b.props ?? {})}</odePagStructureProperties>
 <odeComponents>${b.idevices
             .map(
               (
                 c,
                 k,
               ) => `<odeComponent><odeIdeviceId>${c.id}</odeIdeviceId><odeIdeviceTypeName>${c.type ?? 'text'}</odeIdeviceTypeName>
-<htmlView><![CDATA[${c.html ?? ''}]]></htmlView><jsonProperties><![CDATA[${c.json ?? ''}]]></jsonProperties><odeComponentsOrder>${k}</odeComponentsOrder></odeComponent>`,
+<htmlView><![CDATA[${c.html ?? ''}]]></htmlView><jsonProperties><![CDATA[${c.json ?? ''}]]></jsonProperties><odeComponentsOrder>${k}</odeComponentsOrder><odeComponentsProperties>${kv('odeComponentsProperty', c.props ?? {})}</odeComponentsProperties></odeComponent>`,
             )
             .join('')}</odeComponents></odePagStructure>`,
         )

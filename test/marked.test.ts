@@ -595,3 +595,28 @@ test("the page's own menu says which pages changed: added or modified in the new
   // There the page that is gone is only named: the website has nowhere to lead to.
   expect(strFromU8(zip['html/c.html']!)).toContain('<a data-elpx-diff-nav="removed" title=');
 });
+
+test('marked copy: settings that changed are named, not taken for a move (#4)', async () => {
+  const page = (teacherOnly: string, visibility: string): P[] => [
+    {
+      id: 'p1',
+      title: 'P',
+      props: { visibility },
+      blocks: [
+        {
+          id: 'b1',
+          name: 'Respuestas',
+          props: { teacherOnly },
+          idevices: [{ id: 'i1', html: '<p>1b, 2a</p>', props: { visibility } }],
+        },
+      ],
+    },
+  ];
+  const index = open((await markedSite(elpxWithSite(page('true', 'true')), elpxWithSite(page('false', 'false')))).zip)[
+    'index.html'
+  ]!;
+  expect(index).toContain('Respuestas: Teacher only: yes → no');
+  expect(index).toContain('<p>Visible: yes → no</p>');
+  expect(index).toContain('<p class="elpx-diff-note">Visible: yes → no</p>');
+  expect(index).not.toContain('Same content; it moved.');
+});

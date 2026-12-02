@@ -6,9 +6,10 @@ import {
   type PageDiff,
   pageTally,
   type ResourceDiff,
+  type SettingDiff,
   type Status,
 } from './diff.js';
-import { formatSize, type Lang, strings } from './i18n.js';
+import { formatSize, type Lang, settingChange, strings } from './i18n.js';
 import { ideviceName } from './idevices.js';
 import type { Project } from './model.js';
 
@@ -103,16 +104,22 @@ export function renderText(diff: ElpxDiff, options: { lang?: Lang; color?: boole
       `${'  '.repeat(page.depth + 1)}${mark(page.status, (page.title || t.untitled) + (notes.length ? ` (${notes.join(', ')})` : ''))}`,
     );
     const pad = '  '.repeat(page.depth + 2);
+    const settings = (list: SettingDiff[], indent: string): void => {
+      for (const s of list) out.push(`${indent}${paint('33', settingChange(s, options.lang ?? 'en'))}`);
+    };
+    settings(page.settings, pad);
     for (const block of page.blocks) {
       if (block.status === 'unchanged') continue;
       const blockNotes = [
         block.oldName !== undefined ? `${t.wasCalled} "${block.oldName}"` : '',
         block.moved ? t.moved.toLowerCase() : '',
       ].filter(Boolean);
-      if (block.name || blockNotes.length)
+      // A box whose settings changed is named too, so its settings are not read as the page's.
+      if (block.name || blockNotes.length || block.settings.length)
         out.push(
           `${pad}${mark(block.status, `[${block.name}]${blockNotes.length ? ` (${blockNotes.join(', ')})` : ''}`)}`,
         );
+      settings(block.settings, `${pad}  `);
       for (const idevice of block.idevices) {
         if (idevice.status === 'unchanged') continue;
         const flags = [idevice.moved ? t.moved.toLowerCase() : '', idevice.formatOnly ? t.formatOnly : ''].filter(
@@ -121,6 +128,7 @@ export function renderText(diff: ElpxDiff, options: { lang?: Lang; color?: boole
         out.push(
           `${pad}  ${mark(idevice.status, ideviceName(idevice.type, options.lang ?? 'en') + (flags.length ? ` (${flags.join(', ')})` : ''))}`,
         );
+        settings(idevice.settings, `${pad}      `);
         for (const line of hunks(idevice.lines)) {
           if (typeof line === 'number') out.push(`${pad}      ${paint('2', `… ${t.skipped(line)}`)}`);
           else if (line.op === ' ') out.push(`${pad}      ${line.text}`);
@@ -213,7 +221,12 @@ export function renderHtml(diff: ElpxDiff, lang: Lang = 'en', options: { split?:
       .join('')}</tbody></table>`;
   /** A box's badge says what happened to the box itself; edits inside it are marked on its iDevices. */
   const own = (b: BlockDiff): boolean =>
-    b.status === 'added' || b.status === 'removed' || b.moved || b.oldName !== undefined;
+    b.status === 'added' || b.status === 'removed' || b.moved || b.oldName !== undefined || b.settings.length > 0;
+  /** The settings with another value, as a note. */
+  const settingsNote = (list: SettingDiff[]): string =>
+    list.length
+      ? `<ul class="note settings">${list.map((s) => `<li>${esc(settingChange(s, lang))}</li>`).join('')}</ul>`
+      : '';
   const idevice = (i: IdeviceDiff): string => {
     const head = `<span class="type" title="${esc(i.type)}">${esc(ideviceName(i.type, lang))}</span>`;
     if (i.status === 'unchanged') {
@@ -223,7 +236,7 @@ export function renderHtml(diff: ElpxDiff, lang: Lang = 'en', options: { split?:
     }
     const lines = i.status === 'modified' ? hunks(i.lines) : i.lines;
     const list = lines.length ? `<ol class="lines">${lines.map(line).join('')}</ol>` : '';
-    return `<article class="idevice ${i.status}"><header>${head}${badges(i.status, i.moved, false)}</header>${
+    return `<article class="idevice ${i.status}"><header>${head}${badges(i.status, i.moved, false)}</header>${settingsNote(i.settings)}${
       i.formatOnly ? `<p class="note">${t.formatOnly}</p>` : ''
     }${options.split && i.status === 'modified' ? split(lines) : list}</article>`;
   };
@@ -245,14 +258,14 @@ export function renderHtml(diff: ElpxDiff, lang: Lang = 'en', options: { split?:
   const pages = `<section><h2>${t.pages}</h2>${diff.pages
     .map(
       (p, n) =>
-        `<details id="page-${n}" class="page ${p.status} depth-${Math.min(p.depth, 4)}"${p.status === 'unchanged' ? '' : ' open'}><summary><h3>${esc(p.title || t.untitled)}${was(p.oldTitle)}</h3>${badges(p.status, p.moved, p.oldTitle !== undefined)}${counts(p)}</summary>${p.blocks
+        `<details id="page-${n}" class="page ${p.status} depth-${Math.min(p.depth, 4)}"${p.status === 'unchanged' ? '' : ' open'}><summary><h3>${esc(p.title || t.untitled)}${was(p.oldTitle)}</h3>${badges(p.status, p.moved, p.oldTitle !== undefined)}${counts(p)}</summary>${settingsNote(p.settings)}${p.blocks
           .map(
             (b) =>
               `<div class="block ${b.status}">${
                 b.name || b.oldName !== undefined || own(b)
                   ? `<h4>${esc(b.name)}${was(b.oldName)}${own(b) ? badges(b.status, b.moved, b.oldName !== undefined) : ''}</h4>`
                   : ''
-              }${b.idevices.map(idevice).join('')}</div>`,
+              }${settingsNote(b.settings)}${b.idevices.map(idevice).join('')}</div>`,
           )
           .join('')}</details>`,
     )
