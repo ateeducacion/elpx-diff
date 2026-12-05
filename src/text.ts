@@ -8,7 +8,7 @@ import { decodeHTML } from 'entities';
  */
 
 const BLOCK =
-  /^(?:p|div|li|ul|ol|h[1-6]|tr|td|th|table|caption|br|hr|section|article|figure|figcaption|blockquote|pre|dt|dd|dl|header|footer|form|fieldset|option|label|summary|details)$/;
+  /^(?:p|div|li|ul|ol|h[1-6]|tr|td|th|table|caption|br|hr|section|article|figure|figcaption|blockquote|pre|dt|dd|dl|header|footer|form|fieldset|option|label|summary|details|text|tspan)$/;
 const MEDIA = /^(?:video|audio|source|iframe|embed|object|track)$/;
 const TAG = /<(\/?)([a-zA-Z][\w:-]*)((?:"[^"]*"|'[^']*'|[^'">])*)>/g;
 
@@ -24,8 +24,9 @@ const shortUrl = (url: string): string =>
 export function htmlToLines(html: string): string[] {
   const links: string[] = [];
   const text = html
-    .replace(/<!--[\s\S]*?-->/g, '')
-    .replace(/<(script|style)\b[\s\S]*?<\/\1\s*>/gi, '')
+    .replace(/<!--[\s\S]*?-->|<\?[\s\S]*?\?>|<![a-zA-Z][^>]*>/g, '')
+    // An SVG's <desc> is the drawing program's signature ("Created with Fabric.js"), not the author's text.
+    .replace(/<(script|style|desc)\b[\s\S]*?<\/\1\s*>/gi, '')
     .replace(TAG, (_all, close: string, rawName: string, attrs: string) => {
       const name = rawName.toLowerCase();
       if (name === 'a') {
@@ -37,9 +38,10 @@ export function htmlToLines(html: string): string[] {
         return href && !href.startsWith('#') ? ` ‹${shortUrl(href)}› ` : '';
       }
       if (close) return BLOCK.test(name) ? '\n' : '';
-      if (name === 'img') {
+      if (name === 'img' || name === 'image') {
         const alt = attr(attrs, 'alt');
-        return ` [img: ${shortUrl(attr(attrs, 'src'))}${alt ? ` — ${alt}` : ''}] `;
+        const src = attr(attrs, 'src') || attr(attrs, 'href') || attr(attrs, 'xlink:href');
+        return ` [img: ${shortUrl(src)}${alt ? ` — ${alt}` : ''}] `;
       }
       if (MEDIA.test(name)) {
         const src = attr(attrs, 'src') || attr(attrs, 'data');
@@ -67,8 +69,13 @@ export function decryptDataGame(payload: string): string {
 
 /** Keys that are not the author's content: ids, interface messages and the editor's labels, in its UI language. */
 const NOT_CONTENT = /^(?:msgs|textInfo\w*TextInput|.*[iI][dD])$/;
-/** Also skipped as text: settings whose value is a word. */
-const NOT_TEXT = /^typeGame$/;
+/**
+ * Also skipped as text: settings whose value is a word, and a slide's Fabric.js canvas (shapes,
+ * colours, alignments), whose text and images its `svg` already has.
+ */
+const NOT_TEXT = /^(?:typeGame|engine|fabric)$/;
+/** A colour such as `#ffffff` has letters but is not text. */
+const COLOR = /^#[0-9a-f]{3,8}$/i;
 
 /**
  * Text of every string in an iDevice's JSON, in document order.
@@ -76,7 +83,7 @@ const NOT_TEXT = /^typeGame$/;
  */
 export function jsonToLines(value: unknown, out: string[] = []): string[] {
   if (typeof value === 'string') {
-    if (/\p{L}/u.test(value)) out.push(...htmlToLines(value));
+    if (/\p{L}/u.test(value) && !COLOR.test(value)) out.push(...htmlToLines(value));
   } else if (Array.isArray(value)) {
     for (const item of value) jsonToLines(item, out);
   } else if (value && typeof value === 'object') {

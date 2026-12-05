@@ -39,7 +39,7 @@ web tiene un enlace **Ver con su diseño**: muestra la página de la versión nu
 exportó dentro del `.elpx`, con los cambios marcados en su sitio. Los iDevices añadidos llevan fondo
 verde; los modificados, una franja ámbar, sus párrafos nuevos en verde y los retocados en ámbar, y,
 justo encima, lo que ha cambiado en ellos, con las palabras quitadas tachadas y las nuevas
-resaltadas. Un cartel en una esquina, siempre a la vista, resume los cambios de la página y alterna
+resaltadas (sobre una diapositiva cambiada, la anterior tal como se exportó). Un cartel en una esquina, siempre a la vista, resume los cambios de la página y alterna
 entre tres formas de verla, en el mismo iDevice: la **versión anterior**, tal como se exportó
 entonces; los **cambios**, con todas las marcas, que es como se abre, y la **versión nueva**; las
 dos versiones, tal como las ve el lector. Arriba, un recuadro da lo que no cabe en el cartel, como

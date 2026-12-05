@@ -38,7 +38,7 @@ To review the changes as readers will see them, the web app shows the comparison
 exported it inside the `.elpx`, with the changes marked in place. Added iDevices have a green
 background; modified ones an amber bar, their new paragraphs in green and their edited ones in amber,
 and, right above them, what changed in them, the removed words struck through and the new ones
-highlighted. Above the page, its changes are counted and three buttons switch between the **old**
+highlighted (above a changed slide, the old slide as it was exported). Above the page, its changes are counted and three buttons switch between the **old**
 version as it was exported then, the **changes** (the default, with all the marks) and the **new**
 version, both as readers see them, landing on the same iDevice. A box at the top of the page gives
 what does not fit there, such as the text of what was removed. The page works as it does for readers

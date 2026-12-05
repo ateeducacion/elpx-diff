@@ -122,3 +122,31 @@ test('canonicalJson ignores ids, interface messages, key order and escaping', ()
   expect(canonicalJson('{"q":1}')).not.toBe(canonicalJson('{"q":2}'));
   expect(canonicalJson('no JSON')).toBe('no JSON');
 });
+
+test('a Fabric.js slide: the text and images of its SVG, not its markup or its canvas', () => {
+  const svg =
+    '<?xml version="1.0" encoding="UTF-8" standalone="no" ?>\n' +
+    '<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">\n' +
+    '<svg viewBox="0 0 1280 720"><desc>Created with Fabric.js 7.4.0</desc>' +
+    '<g><text xml:space="preserve"><tspan x="0">Bucles y</tspan><tspan x="0">automatización</tspan></text></g>' +
+    '<g><text><tspan>2 sesiones</tspan></text></g>' +
+    '<g><image xlink:href="{{context_path}}/content/resources/portada.png" x="0"></image></g></svg>';
+  const json = JSON.stringify({
+    ideviceId: 'x',
+    version: 3,
+    engine: 'fabric',
+    background: '#ffffff',
+    fabric: {
+      version: '7.4.0',
+      objects: [
+        { type: 'Rect', originX: 'center', fill: '#FBF3E9', strokeLineCap: 'butt', fillRule: 'nonzero' },
+        { type: 'Textbox', text: 'Bucles y\nautomatización', fontFamily: 'Arial' },
+        { type: 'Image', src: '{{context_path}}/content/resources/portada.png', crossOrigin: 'anonymous' },
+      ],
+    },
+    svg,
+  });
+  const lines = ['Bucles y', 'automatización', '2 sesiones', '[img: portada.png]'];
+  expect(ideviceLines(`<section class="slide-export">${svg}</section>`, json)).toEqual(lines);
+  expect(ideviceLines('', json)).toEqual(lines);
+});
