@@ -620,3 +620,26 @@ test('marked copy: settings that changed are named, not taken for a move (#4)', 
   expect(index).toContain('<p class="elpx-diff-note">Visible: yes → no</p>');
   expect(index).not.toContain('Same content; it moved.');
 });
+
+test('a slide that changed shows the old slide above the new one, not its lines of text (#13)', async () => {
+  const slide = (html: string): P[] => [
+    { id: 'p', title: 'P', blocks: [{ id: 'b', name: '', idevices: [{ id: 'i', type: 'slide', html }] }] },
+  ];
+  const old = slide('<img src="content/resources/vieja.svg" alt="Portada"><p>Bucles</p>');
+  const now = slide('<section class="slide-export"><svg><text><tspan>Bucles en Scratch</tspan></text></svg></section>');
+  const project = await markProject(elpxWithSite(old, { 'content/resources/vieja.svg': '<svg/>' }), elpxWithSite(now), {
+    lang: 'es',
+  });
+  const page = project.diff.pages[0]!;
+  const both = (await project.page(page))!;
+  expect(both).toContain(
+    '<summary>Modificado</summary><div class="elpx-diff-before" inert><p class="elpx-diff-note">Versión anterior</p><img src="data:image/svg+xml;base64,',
+  );
+  expect(both).toContain('alt="Portada"><p>Bucles</p></div></details><div id="i"');
+  expect(both).not.toContain('<li class="del">'); // the picture says it: no lines of text
+  expect(both.match(/id="i"/g)).toHaveLength(1); // the old copy does not repeat the iDevice's id
+  // The old version on its own and the ZIP's copy are as before; the ZIP has the old slide too.
+  expect(await project.page(page, { mode: 'old' })).not.toContain('class="elpx-diff-before"');
+  const site = unzipSync(await project.site());
+  expect(strFromU8(site['index.html']!)).toContain('<div class="elpx-diff-before" inert>');
+});

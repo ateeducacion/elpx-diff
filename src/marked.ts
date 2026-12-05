@@ -103,6 +103,8 @@ html:not(.elpx-diff-off) [data-elpx-diff-p=removed]{background:#ffd7d5!important
 .elpx-diff-changes li.skip{justify-content:center;padding:.15rem .6rem;background:#f3f4f6;color:#57606a;font-size:.8125rem}
 .elpx-diff-changes .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .elpx-diff-note{margin:0;padding:.4rem .6rem;color:#57606a;font-size:.875rem}
+.elpx-diff-before{padding:0 .6rem .6rem}
+.elpx-diff-before img,.elpx-diff-before svg{max-width:100%;height:auto}
 .elpx-diff-box{margin:1rem 0 1.5rem;padding:.75rem 1rem;border:1px solid #8c959f;border-left:6px solid #3f4c8a;border-radius:4px;background:#f6f8fa;color:#1b1f24;font:.9375rem/1.5 system-ui,sans-serif}
 .elpx-diff-box p{margin:.25rem 0}
 .elpx-diff-box ul{margin:.25rem 0;padding-left:1.25rem}
@@ -312,7 +314,9 @@ const LEAF = /<(p|li|h[1-6]|td|th|figcaption|dt|dd|caption)\b([^>]*)>([\s\S]*?)<
  * top. What is inserted goes next to the iDevices, never inside them, so their
  * own scripts find them as they were; everything inserted is escaped. In the
  * app's viewer (`viewer` given) the bar switches between the two versions;
- * elsewhere it turns the marks off and on.
+ * elsewhere it turns the marks off and on. An iDevice in `previous` shows, in
+ * place of its lines, how the old version showed it (a slide, which is a
+ * picture): the project's own HTML, like the page, without its scripts.
  */
 function markPage(
   html: string,
@@ -322,6 +326,7 @@ function markPage(
   lang: Lang,
   side: Side = 'new',
   viewer?: { mode: Mode; old: boolean; new: boolean },
+  previous: Map<IdeviceDiff, string> = new Map(),
 ): string {
   const t = strings(lang);
   const gone = side === 'new' ? 'added' : 'removed'; // what only this version has, whole
@@ -338,6 +343,9 @@ function markPage(
       ? `<p class="elpx-diff-note">${i.settings.map((s) => esc(settingChange(s, lang))).join('<br>')}</p>`
       : '';
     if (i.formatOnly) return `${settings}<p class="elpx-diff-note">${t.formatOnly}</p>`;
+    const old = previous.get(i);
+    if (old)
+      return `${settings}<div class="elpx-diff-before" inert><p class="elpx-diff-note">${t.oldVersion}</p>${old}</div>`;
     // Only the changed lines: the iDevice itself, right below, gives the context.
     const lines = hunks(i.lines, 0);
     if (!lines.some((l) => typeof l === 'object'))
@@ -691,9 +699,10 @@ function reader(
     html: string,
     language = lang,
     viewer?: { mode: Mode; old: boolean; new: boolean },
+    previous?: Map<IdeviceDiff, string>,
   ): string =>
     menu(
-      markPage(html, page, marks, path.includes('/') ? '../' : '', language, side, viewer),
+      markPage(html, page, marks, path.includes('/') ? '../' : '', language, side, viewer, previous),
       path,
       language,
       !!viewer,
@@ -735,6 +744,44 @@ function reader(
       const value = values[i++];
       return value ? `url("${value}")` : all;
     });
+  };
+  /** HTML from the file at `path` with its pictures as data: URLs. */
+  const pictures = async (html: string, path: string): Promise<string> => {
+    const PICTURE = /(<(?:img|image|input)\b[^>]*?\s(?:src|href|xlink:href)\s*=\s*)(["'])([^"']*)\2/gi;
+    const urls = await Promise.all(
+      [...html.matchAll(PICTURE)].map((m) => {
+        const file = resolvePath(path, m[3]!);
+        return file ? dataUrl(file) : undefined;
+      }),
+    );
+    let n = 0;
+    return html.replace(PICTURE, (all, head: string, q: string) => {
+      const url = urls[n++];
+      return url ? `${head}${q}${url}${q}` : all;
+    });
+  };
+  /**
+   * What an iDevice of this version's export shows, to put it in the other version's page: without its
+   * scripts or ids (the other page has them), its pictures inlined.
+   */
+  const piece = async (page: PageDiff, id: string): Promise<string | undefined> => {
+    const file = (await pages()).get(page);
+    if (!file) return undefined;
+    const quoted = id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const start = new RegExp(`<div\\b[^>]*?\\sid\\s*=\\s*["']${quoted}["'][^>]*>`, 'i').exec(file.html);
+    if (!start) return undefined;
+    // It ends at the </div> that closes it, past the divs it has inside.
+    const DIV = /<(\/?)div\b[^>]*>/gi;
+    DIV.lastIndex = start.index + start[0].length;
+    let depth = 1;
+    let m: RegExpExecArray | null = null;
+    while (depth && (m = DIV.exec(file.html))) depth += m[1] ? -1 : 1;
+    if (!m || depth) return undefined;
+    const inner = file.html
+      .slice(start.index + start[0].length, m.index)
+      .replace(/<script\b[\s\S]*?<\/script\s*>/gi, '')
+      .replace(/(<[a-z][^>]*?)\sid\s*=\s*(?:"[^"]*"|'[^']*')/gi, '$1');
+    return pictures(inner, file.path);
   };
   /** A page ready for a frame of its own: its scripts inlined, nothing to fetch. */
   const selfContained = async (html: string, path: string, anchor?: string, clean = false): Promise<string> => {
@@ -782,13 +829,7 @@ function reader(
       /(<style\b[^>]*>)([\s\S]*?)(<\/style\s*>)/gi,
       (_all, open: string, code: string, close: string) => later(css(code, path).then((done) => open + done + close)),
     );
-    html = html.replace(
-      /(<(?:img|image|input)\b[^>]*?\s(?:src|href|xlink:href)\s*=\s*)(["'])([^"']*)\2/gi,
-      (all, head: string, q: string, rel: string) => {
-        const file = resolvePath(path, rel);
-        return file ? later(dataUrl(file).then((url) => (url ? `${head}${q}${url}${q}` : all))) : all;
-      },
-    );
+    html = await pictures(html, path);
     // style="…" or style='…': the inlined url() takes the other kind of quote.
     html = html.replace(/(\sstyle\s*=\s*)(?:"([^"]*)"|'([^']*)')/gi, (all, head: string, dq?: string, sq?: string) => {
       const code = dq ?? sq!;
@@ -800,7 +841,7 @@ function reader(
     return html.replace(/\uE000(\d+)\uE001/g, (_all, n: string) => done[Number(n)]!);
   };
 
-  return { entries, pages, marked, selfContained };
+  return { entries, pages, marked, selfContained, piece };
 }
 
 export interface MarkedProject {
@@ -883,6 +924,15 @@ export async function markProject(
   const newSide = reader(entries, byId, marks, 'new', lang, diff.pages);
   const oldSide = reader(oldEntries, oldById, oldMarks, 'old', lang, diff.pages);
   const sides = { new: newSide, old: oldSide };
+  /** How the old version showed each slide of the page that changed: a picture says it better than its lines. */
+  const previous = async (page: PageDiff): Promise<Map<IdeviceDiff, string>> => {
+    const found = new Map<IdeviceDiff, string>();
+    for (const i of page.blocks.flatMap((b) => b.idevices)) {
+      const html = i.type === 'slide' && i.status === 'modified' ? await oldSide.piece(page, i.id) : undefined;
+      if (html) found.set(i, html);
+    }
+    return found;
+  };
 
   return {
     diff,
@@ -896,7 +946,14 @@ export async function markProject(
       return (
         file &&
         sides[side].selfContained(
-          sides[side].marked(page, file.path, file.html, language, { mode, ...has }),
+          sides[side].marked(
+            page,
+            file.path,
+            file.html,
+            language,
+            { mode, ...has },
+            side === 'new' ? await previous(page) : undefined,
+          ),
           file.path,
           anchor,
           mode !== 'both',
@@ -917,7 +974,14 @@ export async function markProject(
       const found = await pages();
       if (found.size === 0)
         throw new ElpxError('The new version has no exported website inside: save it again with eXeLearning 4');
-      const replaced = new Map([...found].map(([page, file]) => [file.path, marked(page, file.path, file.html)]));
+      const replaced = new Map(
+        await Promise.all(
+          [...found].map(
+            async ([page, file]) =>
+              [file.path, marked(page, file.path, file.html, lang, undefined, await previous(page))] as const,
+          ),
+        ),
+      );
       const files: Zippable = {};
       for (const e of entries.values()) {
         const html = replaced.get(e.name);
