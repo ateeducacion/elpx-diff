@@ -30,8 +30,7 @@ jobs:
           persist-credentials: false
       - uses: oven-sh/setup-bun@v2
         with:
-          # bun build --dts and the rest of the tool chain need canary, as in CI.
-          bun-version: canary
+          bun-version: 1.5.0
       - uses: actions/setup-node@v7
         with:
           node-version: 24

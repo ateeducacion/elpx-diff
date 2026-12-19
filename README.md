@@ -130,7 +130,7 @@ bun run build      # dist/: index.js + types, cli.js, web/
 bun scripts/examples.ts  # writes the web app's example again (src/web/examples/)
 ```
 
-Everything runs on Bun (canary in CI): `bun lint`, `bun fmt`, `bun check`, `bun test` and
+Everything runs on Bun 1.5: `bun lint`, `bun fmt`, `bun check`, `bun test` and
 `bun build --dts`; there is no TypeScript, ESLint, Prettier or Vitest package. Tests cover every
 module, the web page included (in a DOM, `test/web.test.ts`), and `bun test --coverage` fails when
 a file covers under 90 % of its lines or functions. `bun.lock` stays at `lockfileVersion` 1 for

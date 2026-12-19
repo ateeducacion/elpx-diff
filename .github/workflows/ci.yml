@@ -26,8 +26,8 @@ jobs:
           persist-credentials: false
       - uses: oven-sh/setup-bun@v2
         with:
-          # bun lint, bun fmt, bun check and bun build --dts are the canary tool chain.
-          bun-version: canary
+          # bun lint, bun fmt, bun check and bun build --dts need Bun 1.5.
+          bun-version: 1.5.0
       - uses: actions/setup-node@v7
         with:
           node-version: 24
