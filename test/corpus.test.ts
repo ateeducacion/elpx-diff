@@ -41,7 +41,7 @@ describe('a file that is not a readable package', () => {
     await expect(diffElpx(bytes, bytes)).rejects.toBeInstanceOf(ElpxError);
   });
   test('every kind of unreadable file is covered', () =>
-    expect(new Set(unreadable.flatMap((c) => c.expected.errors)).size).toBe(4));
+    expect(new Set(unreadable.flatMap((c) => c.expected.errors)).size).toBe(5));
 });
 
 describe('packages eXeLearning would refuse or mishandle, read without harm', () => {
