@@ -66,6 +66,10 @@ interface Node {
 const TOKEN =
   /<!\[CDATA\[([\s\S]*?)\]\]>|<!--[\s\S]*?-->|<\?[\s\S]*?\?>|<![^>]*>|<\/[^>]*>|<([^\s>/]+)(?:"[^"]*"|'[^']*'|[^>"'])*?(\/?)>|([^<]+)/g;
 
+/** Characters XML 1.0 forbids, even inside CDATA: eXeLearning does not open a file that has one. */
+// oxlint-disable-next-line no-control-regex
+const FORBIDDEN = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/;
+
 const localName = (name: string): string => name.replace(/^.*:/, '');
 
 /**
@@ -80,6 +84,9 @@ function parseXml(xml: string): Node {
   /** Qualified names of the open elements, as written, parallel to stack (without the root). */
   const open: string[] = [];
   const malformed = (what: string): ElpxError => new ElpxError(`content.xml is not well-formed: ${what}`);
+  const forbidden = FORBIDDEN.exec(xml);
+  if (forbidden)
+    throw malformed(`forbidden character U+${forbidden[0].charCodeAt(0).toString(16).toUpperCase().padStart(4, '0')}`);
   for (const m of xml.matchAll(TOKEN)) {
     const top = stack[stack.length - 1]!;
     if (m[1] !== undefined) top.text += m[1];
