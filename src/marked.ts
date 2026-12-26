@@ -984,6 +984,8 @@ export async function markProject(
       );
       const files: Zippable = {};
       for (const e of entries.values()) {
+        // Unzipping the copy must not write outside its folder.
+        if (/^\/|^[a-z]:|(^|\/)\.\.(\/|$)/i.test(e.name.replaceAll('\\', '/'))) continue;
         const html = replaced.get(e.name);
         files[e.name] = [
           // The whole package is bounded above, so one large file (a video) is not refused on its own.

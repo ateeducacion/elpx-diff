@@ -47,6 +47,14 @@ const NEW: P[] = [
 const open = (zip: Uint8Array): Record<string, string> =>
   Object.fromEntries(Object.entries(unzipSync(zip)).map(([name, data]) => [name, strFromU8(data)]));
 
+test('marked copy: names that leave the folder it is unzipped into are left out', async () => {
+  const bad = ['../evil.txt', 'a/../../evil.txt', '/abs.txt', '..\\win.txt', '\\abs.txt', 'C:/a.txt', 'C:\\a.txt'];
+  const extra = Object.fromEntries([...bad, 'content/resources/my..file.txt'].map((name) => [name, 'x']));
+  const names = Object.keys(open((await markedSite(elpxWithSite(OLD), elpxWithSite(NEW, extra))).zip));
+  expect(names.filter((name) => bad.includes(name))).toEqual([]);
+  expect(names).toContain('content/resources/my..file.txt');
+});
+
 test('marked copy: changed iDevices marked in place, a box on each page and a summary page', async () => {
   const [a, b] = [elpxWithSite(OLD), elpxWithSite(NEW, { 'content/resources/foto.jpg': 'JPG' })];
   const { zip, diff } = await markedSite(a, b, { lang: 'es', names: { before: 'v1.elpx', after: 'v2.elpx' } });
