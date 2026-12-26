@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
 
+import { loadEntryNames } from 'elpx-test-corpus';
 import { strFromU8, unzipSync } from 'fflate';
 
 import { diffElpx, type PageDiff } from '../src/diff.js';
@@ -47,8 +48,11 @@ const NEW: P[] = [
 const open = (zip: Uint8Array): Record<string, string> =>
   Object.fromEntries(Object.entries(unzipSync(zip)).map(([name, data]) => [name, strFromU8(data)]));
 
-test('marked copy: names that leave the folder it is unzipped into are left out', async () => {
-  const bad = ['../evil.txt', 'a/../../evil.txt', '/abs.txt', '..\\win.txt', '\\abs.txt', 'C:/a.txt', 'C:\\a.txt'];
+test('marked copy: names that leave its folder, or that overwrite a marked page, are left out', async () => {
+  // a\b.txt is a plain name where it does not mean a folder, and stays inside where it does.
+  const unsafe = loadEntryNames().names.filter((n) => n.refuse === 'UNSAFE_PATH' && n.name !== 'a\\b.txt');
+  expect(unsafe.length).toBeGreaterThan(5);
+  const bad = [...unsafe.map((n) => n.name), '..\\win.txt', '\\abs.txt', './index.html', 'html//p2.html'];
   const extra = Object.fromEntries([...bad, 'content/resources/my..file.txt'].map((name) => [name, 'x']));
   const names = Object.keys(open((await markedSite(elpxWithSite(OLD), elpxWithSite(NEW, extra))).zip));
   expect(names.filter((name) => bad.includes(name))).toEqual([]);
