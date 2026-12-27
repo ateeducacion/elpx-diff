@@ -86,6 +86,15 @@ test('a rubric as the editor saves it: each text once and no interface messages'
   expect(lines.length).toBeGreaterThan(5);
   expect(lines.filter((line, i) => lines.indexOf(line) !== i)).toEqual([]);
   expect(lines.filter((line) => /%[0-9A-F]{2}|SCORM/.test(line))).toEqual([]);
+  // Its data has its own copy of the instructions, with the addresses of the editor.
+  const data = { typeGame: 'Rubric', table: { title: 'Diario' }, instructions: '<img src="asset://1.jpg">' };
+  const page = `<img src="foto.jpg"><div class="exe-rubrics-DataGame">${escape(JSON.stringify(data))}</div>`;
+  expect(ideviceLines(page, '')).toEqual(['[img: foto.jpg]', 'Diario']);
+});
+
+test('the answer of a game is listed although the page has the same text', () => {
+  const page = (answers: string[]) => `<p>Agua</p><div class="x-DataGame">${encrypt({ answers })}</div>`;
+  expect(ideviceLines(page(['Agua', 'Fuego']), '')).toEqual(['Agua', 'Agua', 'Fuego']);
 });
 
 test('iDevices without HTML use their JSON properties', () => {

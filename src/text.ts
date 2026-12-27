@@ -72,7 +72,7 @@ export function decryptDataGame(payload: string): string {
 }
 
 /** Keys that are not the author's content: ids, interface messages and the editor's labels, in its UI language. */
-const NOT_CONTENT = /^(?:msgs|i18n|textInfo\w*TextInput|.*[iI][dD])$/;
+const NOT_CONTENT = /^(?:msgs|textInfo\w*TextInput|.*[iI][dD])$/;
 /**
  * Also skipped as text: settings whose value is a word, and a slide's Fabric.js canvas (shapes,
  * colours, alignments), whose text and images its `svg` already has.
@@ -123,18 +123,11 @@ export function canonicalJson(json: string): string {
 
 const DATAGAME = /<div[^>]*class\s*=\s*["'][^"']*-DataGame[^"']*["'][^>]*>([\s\S]*?)<\/div>/gi;
 
-/** What a rubric has in its page besides what it shows: its interface messages and escaped copies of its texts. */
-const RUBRIC_HIDDEN = /<(ul|div)[^>]*class="exe-rubrics-(?:strings|richtext-data)\b[^>]*>[\s\S]*?<\/\1>/g;
-
-/** Adds the lines that are not there yet; a line that is there twice covers two. */
-function addMissing(lines: string[], extra: string[]): void {
-  const shown = new Map<string, number>();
-  for (const line of lines) shown.set(line, (shown.get(line) ?? 0) + 1);
-  for (const line of extra) {
-    const left = shown.get(line) ?? 0;
-    if (left > 0) shown.set(line, left - 1);
-    else lines.push(line);
-  }
+/** The HTML without the first element that starts with `open`. */
+function without(html: string, open: string, close: string): string {
+  const start = html.indexOf(open);
+  const end = start < 0 ? -1 : html.indexOf(close, start);
+  return end < 0 ? html : html.slice(0, start) + html.slice(end + close.length);
 }
 
 /**
@@ -143,21 +136,29 @@ function addMissing(lines: string[], extra: string[]): void {
  * true/false keeps only its instructions in the HTML and its questions in the JSON.
  */
 export function ideviceLines(htmlView: string, jsonProperties: string): string[] {
-  const game: string[] = [];
-  const html = htmlView.replace(RUBRIC_HIDDEN, '').replace(DATAGAME, (_all, body: string) => {
+  const lines: string[] = [];
+  // The page of a rubric also has its interface messages and an escaped copy of its instructions.
+  const page = without(
+    without(htmlView, '<ul class="exe-rubrics-strings', '</ul>'),
+    '<div class="exe-rubrics-richtext-data',
+    '</div>',
+  );
+  const html = page.replace(DATAGAME, (_all, body: string) => {
     const payload = decodeHTML(body.trim());
     try {
       const data = JSON.parse(payload.startsWith('{') ? payload : decryptDataGame(payload));
-      // A rubric keeps its table twice, the second time for older versions.
-      jsonToLines(data.table ? { table: data.table, instructions: data.instructions } : data, game);
+      // The rest of a rubric is its table again, for older versions, its messages, and instructions the page shows.
+      jsonToLines(data.typeGame === 'Rubric' && data.table ? data.table : data, lines);
     } catch {
       // Unreadable game data: nothing to show for it.
     }
     return '';
   });
-  const lines = htmlToLines(html);
-  addMissing(lines, game);
+  lines.unshift(...htmlToLines(html));
   if (jsonProperties.trim()) {
+    // Lines the HTML already shows, as many times as it shows them.
+    const shown = new Map<string, number>();
+    for (const line of lines) shown.set(line, (shown.get(line) ?? 0) + 1);
     let fromJson: string[];
     try {
       fromJson = jsonToLines(JSON.parse(jsonProperties));
@@ -165,7 +166,11 @@ export function ideviceLines(htmlView: string, jsonProperties: string): string[]
       // Damaged JSON is only worth reading as text when there is nothing else to show.
       fromJson = lines.length === 0 ? htmlToLines(jsonProperties) : [];
     }
-    addMissing(lines, fromJson);
+    for (const line of fromJson) {
+      const left = shown.get(line) ?? 0;
+      if (left > 0) shown.set(line, left - 1);
+      else lines.push(line);
+    }
   }
   return lines;
 }
