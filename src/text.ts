@@ -57,11 +57,15 @@ export function htmlToLines(html: string): string[] {
     .filter(Boolean);
 }
 
-/** Decodes a game's obfuscated DataGame payload: legacy unescape(), then XOR 146 (upstream helpers.decrypt). */
+/**
+ * Decodes a DataGame payload that is not plain JSON: legacy unescape(), then XOR 146 (upstream helpers.decrypt),
+ * except in the rubric, which is only escaped.
+ */
 export function decryptDataGame(payload: string): string {
   const s = payload.replace(/%u([0-9a-fA-F]{4})|%([0-9a-fA-F]{2})/g, (_m, u: string, x: string) =>
     String.fromCharCode(Number.parseInt(u ?? x, 16)),
   );
+  if (s.startsWith('{')) return s;
   let out = '';
   for (let i = 0; i < s.length; i++) out += String.fromCharCode(146 ^ s.charCodeAt(i));
   return out;

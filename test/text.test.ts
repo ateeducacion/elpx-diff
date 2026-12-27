@@ -70,6 +70,10 @@ test('game data: obfuscated or plain JSON, unreadable data ignored', () => {
   expect(ideviceLines(`<div class='quiz-DataGame'>${JSON.stringify(data).replace(/"/g, '&quot;')}</div>`, '')).toEqual([
     '¿Capital?',
   ]);
+  // A rubric only escapes its data.
+  expect(ideviceLines(`<div class="exe-rubrics-DataGame">${escape(JSON.stringify({ a: 'Años…' }))}</div>`, '')).toEqual(
+    ['Años…'],
+  );
   expect(ideviceLines('<p>Juego</p><div class="quiz-DataGame">%%%</div>', '')).toEqual(['Juego']);
 });
 
