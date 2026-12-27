@@ -57,11 +57,15 @@ export function htmlToLines(html: string): string[] {
     .filter(Boolean);
 }
 
-/** Decodes a game's obfuscated DataGame payload: legacy unescape(), then XOR 146 (upstream helpers.decrypt). */
+/**
+ * Decodes a DataGame payload that is not plain JSON: legacy unescape(), then XOR 146 (upstream helpers.decrypt),
+ * except in the rubric, which is only escaped.
+ */
 export function decryptDataGame(payload: string): string {
   const s = payload.replace(/%u([0-9a-fA-F]{4})|%([0-9a-fA-F]{2})/g, (_m, u: string, x: string) =>
     String.fromCharCode(Number.parseInt(u ?? x, 16)),
   );
+  if (s.startsWith('{')) return s;
   let out = '';
   for (let i = 0; i < s.length; i++) out += String.fromCharCode(146 ^ s.charCodeAt(i));
   return out;
@@ -119,6 +123,13 @@ export function canonicalJson(json: string): string {
 
 const DATAGAME = /<div[^>]*class\s*=\s*["'][^"']*-DataGame[^"']*["'][^>]*>([\s\S]*?)<\/div>/gi;
 
+/** The HTML without the first element that starts with `open`. */
+function without(html: string, open: string, close: string): string {
+  const start = html.indexOf(open);
+  const end = start < 0 ? -1 : html.indexOf(close, start);
+  return end < 0 ? html : html.slice(0, start) + html.slice(end + close.length);
+}
+
 /**
  * Lines of one iDevice: its HTML (with game data decoded), then whatever its JSON properties add.
  * A text iDevice repeats its HTML in the JSON, so lines the HTML already has are not repeated; a
@@ -126,10 +137,18 @@ const DATAGAME = /<div[^>]*class\s*=\s*["'][^"']*-DataGame[^"']*["'][^>]*>([\s\S
  */
 export function ideviceLines(htmlView: string, jsonProperties: string): string[] {
   const lines: string[] = [];
-  const html = htmlView.replace(DATAGAME, (_all, body: string) => {
+  // The page of a rubric also has its interface messages and an escaped copy of its instructions.
+  const page = without(
+    without(htmlView, '<ul class="exe-rubrics-strings', '</ul>'),
+    '<div class="exe-rubrics-richtext-data',
+    '</div>',
+  );
+  const html = page.replace(DATAGAME, (_all, body: string) => {
     const payload = decodeHTML(body.trim());
     try {
-      jsonToLines(JSON.parse(payload.startsWith('{') ? payload : decryptDataGame(payload)), lines);
+      const data = JSON.parse(payload.startsWith('{') ? payload : decryptDataGame(payload));
+      // The rest of a rubric is its table again, for older versions, its messages, and instructions the page shows.
+      jsonToLines(data.typeGame === 'Rubric' && data.table ? data.table : data, lines);
     } catch {
       // Unreadable game data: nothing to show for it.
     }

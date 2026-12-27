@@ -1,5 +1,7 @@
 import { expect, test } from 'bun:test';
 
+import { readCorpusFile, summarize } from 'elpx-test-corpus';
+
 import { canonicalJson, decryptDataGame, htmlToLines, ideviceLines, jsonToLines } from '../src/text.js';
 
 const encrypt = (value: unknown): string =>
@@ -70,7 +72,29 @@ test('game data: obfuscated or plain JSON, unreadable data ignored', () => {
   expect(ideviceLines(`<div class='quiz-DataGame'>${JSON.stringify(data).replace(/"/g, '&quot;')}</div>`, '')).toEqual([
     '¿Capital?',
   ]);
+  // A rubric only escapes its data.
+  expect(ideviceLines(`<div class="exe-rubrics-DataGame">${escape(JSON.stringify({ a: 'Años…' }))}</div>`, '')).toEqual(
+    ['Años…'],
+  );
   expect(ideviceLines('<p>Juego</p><div class="quiz-DataGame">%%%</div>', '')).toEqual(['Juego']);
+});
+
+test('a rubric as the editor saves it: each text once and no interface messages', () => {
+  const saved = summarize(readCorpusFile('valid/oa-con-evaluacion.elpx'));
+  const rubric = saved.pages.flatMap((p) => p.blocks.flatMap((b) => b.idevices)).find((d) => d.type === 'rubric')!;
+  const lines = ideviceLines(rubric.html, rubric.json);
+  expect(lines.length).toBeGreaterThan(5);
+  expect(lines.filter((line, i) => lines.indexOf(line) !== i)).toEqual([]);
+  expect(lines.filter((line) => /%[0-9A-F]{2}|SCORM/.test(line))).toEqual([]);
+  // Its data has its own copy of the instructions, with the addresses of the editor.
+  const data = { typeGame: 'Rubric', table: { title: 'Diario' }, instructions: '<img src="asset://1.jpg">' };
+  const page = `<img src="foto.jpg"><div class="exe-rubrics-DataGame">${escape(JSON.stringify(data))}</div>`;
+  expect(ideviceLines(page, '')).toEqual(['[img: foto.jpg]', 'Diario']);
+});
+
+test('the answer of a game is listed although the page has the same text', () => {
+  const page = (answers: string[]) => `<p>Agua</p><div class="x-DataGame">${encrypt({ answers })}</div>`;
+  expect(ideviceLines(page(['Agua', 'Fuego']), '')).toEqual(['Agua', 'Agua', 'Fuego']);
 });
 
 test('iDevices without HTML use their JSON properties', () => {
