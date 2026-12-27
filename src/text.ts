@@ -72,7 +72,7 @@ export function decryptDataGame(payload: string): string {
 }
 
 /** Keys that are not the author's content: ids, interface messages and the editor's labels, in its UI language. */
-const NOT_CONTENT = /^(?:msgs|textInfo\w*TextInput|.*[iI][dD])$/;
+const NOT_CONTENT = /^(?:msgs|i18n|textInfo\w*TextInput|.*[iI][dD])$/;
 /**
  * Also skipped as text: settings whose value is a word, and a slide's Fabric.js canvas (shapes,
  * colours, alignments), whose text and images its `svg` already has.
@@ -123,27 +123,41 @@ export function canonicalJson(json: string): string {
 
 const DATAGAME = /<div[^>]*class\s*=\s*["'][^"']*-DataGame[^"']*["'][^>]*>([\s\S]*?)<\/div>/gi;
 
+/** What a rubric has in its page besides what it shows: its interface messages and escaped copies of its texts. */
+const RUBRIC_HIDDEN = /<(ul|div)[^>]*class="exe-rubrics-(?:strings|richtext-data)\b[^>]*>[\s\S]*?<\/\1>/g;
+
+/** Adds the lines that are not there yet; a line that is there twice covers two. */
+function addMissing(lines: string[], extra: string[]): void {
+  const shown = new Map<string, number>();
+  for (const line of lines) shown.set(line, (shown.get(line) ?? 0) + 1);
+  for (const line of extra) {
+    const left = shown.get(line) ?? 0;
+    if (left > 0) shown.set(line, left - 1);
+    else lines.push(line);
+  }
+}
+
 /**
  * Lines of one iDevice: its HTML (with game data decoded), then whatever its JSON properties add.
  * A text iDevice repeats its HTML in the JSON, so lines the HTML already has are not repeated; a
  * true/false keeps only its instructions in the HTML and its questions in the JSON.
  */
 export function ideviceLines(htmlView: string, jsonProperties: string): string[] {
-  const lines: string[] = [];
-  const html = htmlView.replace(DATAGAME, (_all, body: string) => {
+  const game: string[] = [];
+  const html = htmlView.replace(RUBRIC_HIDDEN, '').replace(DATAGAME, (_all, body: string) => {
     const payload = decodeHTML(body.trim());
     try {
-      jsonToLines(JSON.parse(payload.startsWith('{') ? payload : decryptDataGame(payload)), lines);
+      const data = JSON.parse(payload.startsWith('{') ? payload : decryptDataGame(payload));
+      // A rubric keeps its table twice, the second time for older versions.
+      jsonToLines(data.table ? { table: data.table, instructions: data.instructions } : data, game);
     } catch {
       // Unreadable game data: nothing to show for it.
     }
     return '';
   });
-  lines.unshift(...htmlToLines(html));
+  const lines = htmlToLines(html);
+  addMissing(lines, game);
   if (jsonProperties.trim()) {
-    // Lines the HTML already shows, as many times as it shows them.
-    const shown = new Map<string, number>();
-    for (const line of lines) shown.set(line, (shown.get(line) ?? 0) + 1);
     let fromJson: string[];
     try {
       fromJson = jsonToLines(JSON.parse(jsonProperties));
@@ -151,11 +165,7 @@ export function ideviceLines(htmlView: string, jsonProperties: string): string[]
       // Damaged JSON is only worth reading as text when there is nothing else to show.
       fromJson = lines.length === 0 ? htmlToLines(jsonProperties) : [];
     }
-    for (const line of fromJson) {
-      const left = shown.get(line) ?? 0;
-      if (left > 0) shown.set(line, left - 1);
-      else lines.push(line);
-    }
+    addMissing(lines, fromJson);
   }
   return lines;
 }

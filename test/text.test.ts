@@ -1,5 +1,7 @@
 import { expect, test } from 'bun:test';
 
+import { readCorpusFile, summarize } from 'elpx-test-corpus';
+
 import { canonicalJson, decryptDataGame, htmlToLines, ideviceLines, jsonToLines } from '../src/text.js';
 
 const encrypt = (value: unknown): string =>
@@ -75,6 +77,15 @@ test('game data: obfuscated or plain JSON, unreadable data ignored', () => {
     ['Años…'],
   );
   expect(ideviceLines('<p>Juego</p><div class="quiz-DataGame">%%%</div>', '')).toEqual(['Juego']);
+});
+
+test('a rubric as the editor saves it: each text once and no interface messages', () => {
+  const saved = summarize(readCorpusFile('valid/oa-con-evaluacion.elpx'));
+  const rubric = saved.pages.flatMap((p) => p.blocks.flatMap((b) => b.idevices)).find((d) => d.type === 'rubric')!;
+  const lines = ideviceLines(rubric.html, rubric.json);
+  expect(lines.length).toBeGreaterThan(5);
+  expect(lines.filter((line, i) => lines.indexOf(line) !== i)).toEqual([]);
+  expect(lines.filter((line) => /%[0-9A-F]{2}|SCORM/.test(line))).toEqual([]);
 });
 
 test('iDevices without HTML use their JSON properties', () => {
